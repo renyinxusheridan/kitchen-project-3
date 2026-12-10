@@ -1,4 +1,6 @@
 const express = require('express');
+const { createHash } = require('node:crypto');
+const { createCaptureRouter } = require('./captures');
 const path = require('node:path');
 const { ObjectId } = require('mongodb');
 const { getDatabase, withTransaction, connectionErrorMessage } = require('./db');
@@ -15,6 +17,12 @@ function createApp(getIngredients = async () => (await getDatabase()).collection
   const app = express();
   // Express owns `/` on Vercel; serve the page explicitly while assets use its CDN.
   app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+  app.use('/api/captures', (req,res,next) => { res.set('Cache-Control','no-store'); next(); }, express.json({ limit: '4300kb' }), createCaptureRouter());
+  app.use('/api/captures', (error,req,res,next) => {
+    if (error.type === 'entity.too.large') return res.status(413).json({error:'Capture is too large. Use a smaller photo or shorter recording (up to 3 MB).'});
+    if (error.type === 'entity.parse.failed') return res.status(400).json({error:'Capture data is unreadable. Retry or use manual entry.'});
+    next(error);
+  });
   app.use(express.json({ limit: '128kb' }));
   app.use('/api/categories', createCategoryRouter());
   app.use('/api/storage-locations', createStorageRouter());
@@ -63,8 +71,22 @@ function createApp(getIngredients = async () => (await getDatabase()).collection
       const record = { ...req.ingredient, _id: new ObjectId(), stockVersion: 1 };
       record.batches = [{ _id: new ObjectId(), quantity: record.quantity, unit: record.unit, storageId: record.storageId, expiryDate: record.expiryDate, ...(record.packageSize ? {packageSize:record.packageSize} : {}) }];
       const ingredients = await getIngredients();
-      await withReferences(record, (database,session) => ingredients.insertOne(record, { session }));
-      res.status(201).json((await populateInventory([record]))[0]);
+      const key = req.get('Idempotency-Key');
+      if (key !== undefined && !/^[a-f0-9-]{36}$/i.test(key)) return res.status(400).json({ error: 'Use a valid draft save key.' });
+      const fingerprint = createHash('sha256').update(JSON.stringify(req.ingredient)).digest('hex');
+      const saved = await withReferences(record, async(database,session) => {
+        if (key) {
+          const receipt = await database.collection('capture_receipts').findOne({ _id: key },{ session });
+          if (receipt) {
+            if (receipt.fingerprint !== fingerprint) throw fail(409,'This draft was already confirmed with different values. Refresh My Kitchen before adding another item.');
+            return receipt.record;
+          }
+        }
+        await ingredients.insertOne(record, { session });
+        if (key) await database.collection('capture_receipts').insertOne({ _id: key, fingerprint, record, createdAt: new Date() },{ session });
+        return record;
+      });
+      res.status(201).json((await populateInventory([saved]))[0]);
     } catch (error) {
       next(error);
     }

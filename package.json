@@ -1,31 +1,36 @@
 {
-  "name": "kitchen-api",
+  "name": "kitchen-project-3",
   "version": "1.0.0",
   "description": "Kitchen ingredient inventory and shopping list with a plain JavaScript interface and Express API",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "netlify dev",
-    "build": "node scripts/check-syntax.js",
+    "build": "node scripts/check-syntax.js && node scripts/build-capture.js",
     "test": "node --test test/*.test.js",
     "migrate:categories": "node scripts/migrate-categories.js",
     "verify:categories": "node scripts/verify-category-management.js",
     "verify:api": "node scripts/verify-api.js",
     "migrate:workflow": "node scripts/migrate-workflow.js",
     "preview:workflow": "node scripts/preview-workflow.js",
-    "verify:workflow": "node scripts/verify-workflow.js"
+    "verify:workflow": "node scripts/verify-workflow.js",
+    "test:e2e": "playwright test"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "barcode-detector": "3.2.2",
     "dotenv": "^18.0.9",
     "express": "^5.3.0",
     "mongodb": "^7.8.0",
     "serverless-http": "^4.0.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "bwip-js": "^4.11.4",
+    "esbuild": "^0.28.2",
     "netlify-cli": "^27.16.2"
   },
   "engines": {

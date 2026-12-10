@@ -2,8 +2,9 @@ const { MongoClient } = require('mongodb');
 
 function connectionErrorMessage(error) {
   // Never print raw driver messages: they can contain connection credentials.
+  if (error.code === 'PROJECT2_DATABASE_BLOCKED') return 'Project 3 refused the Project 2 database. Set DB_NAME=kitchen_project3.';
   if (error.code === 'MONGODB_URI_MISSING') {
-    return 'Missing MONGODB_URI. Set it in local .env or in the Netlify Functions environment variables, then redeploy.';
+    return 'Missing MONGODB_URI. Set it in Project 3’s ignored local .env or Vercel project Settings → Environment Variables, then redeploy.';
   }
   if (error.code === 'MONGODB_URI_PLACEHOLDER') {
     return 'MONGODB_URI still contains a placeholder. Replace it with the database credentials used in Compass and URL-encode special characters.';
@@ -29,6 +30,11 @@ function createDatabaseConnection({ Client = MongoClient, env = process.env } = 
 
   function getDatabase() {
     if (!connectionPromise) {
+      if (env.DB_NAME === 'kitchen_app') {
+        const error = new Error('Project 3 must use kitchen_project3, never Project 2’s kitchen_app.');
+        error.code = 'PROJECT2_DATABASE_BLOCKED';
+        throw error;
+      }
       if (!env.MONGODB_URI || /<[^>]+>/.test(env.MONGODB_URI)) {
         const error = new Error('MongoDB configuration is incomplete.');
         error.code = env.MONGODB_URI ? 'MONGODB_URI_PLACEHOLDER' : 'MONGODB_URI_MISSING';
@@ -44,7 +50,7 @@ function createDatabaseConnection({ Client = MongoClient, env = process.env } = 
       });
       // Cache the in-flight promise too: concurrent requests share one connection attempt.
       connectionPromise = client.connect()
-        .then(() => client.db(env.DB_NAME || 'kitchen_app'))
+        .then(() => client.db(env.DB_NAME || 'kitchen_project3'))
         .catch(async (error) => {
           await client.close().catch(() => {});
           client = undefined;

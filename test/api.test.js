@@ -166,7 +166,7 @@ test('Concurrent and subsequent invocations reuse one MongoClient and connection
   class Client {
     constructor() { created++; }
     async connect() { connected++; await Promise.resolve(); return this; }
-    db(name) { assert.equal(name, 'kitchen_app'); return db; }
+    db(name) { assert.equal(name, 'kitchen_project3'); return db; }
     async close() { closed++; }
   }
   const connection = createDatabaseConnection({ Client, env: { MONGODB_URI: 'mongodb://example.invalid' } });

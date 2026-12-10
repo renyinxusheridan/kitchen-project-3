@@ -178,3 +178,28 @@ summary{cursor:pointer;min-height:44px;padding:12px 0;font-size:.875rem;font-wei
 /* Give shopping quantities a full line even beside the 44px checklist target. */
 .shopping-card-body .amount{grid-column:1/-1}
 .shopping-card-body .card-actions{grid-column:1/-1;grid-row:auto;max-width:none}
+
+/* Project 3 experimental capture methods share the existing sheet and form styles. */
+.capture-options { padding: 0 16px 12px; flex-shrink: 0; }
+.capture-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.capture-options .input-hint { display: block; margin: 0 0 6px; }
+.capture-actions .button { flex: 1 1 auto; }
+.capture-preview { display: block; width: 100%; max-height: 260px; object-fit: contain; background: #f0f3ef; border-radius: 12px; margin: 8px 0 16px; }
+video.capture-preview { transform: none; }
+.capture-audio { width: 100%; margin: 8px 0 16px; }
+.capture-footer { margin-top: 18px; }
+.capture-wording { white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; background: #f0f3ef; border-radius: 8px; }
+#capture-controls form { display: grid; gap: 10px; margin-top: 14px; }
+#capture-controls input { min-width: 0; width: 100%; }
+.capture-row, #capture-source { overflow-wrap: anywhere; min-width: 0; }
+.capture-row input, .capture-row select { min-width: 0; max-width: 100%; }
+.kitchen-panel { grid-template-rows: auto auto auto minmax(0,1fr); }
+.workspace.comparing .capture-options { display: none; }
+.workspace.comparing .kitchen-panel { grid-template-rows: auto auto minmax(0,1fr); }
+
+@media (max-width: 699px) {
+  .capture-options { padding: 6px 8px 8px; }
+  .capture-options .capture-actions { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
+  .capture-options .button { padding: 7px 4px; font-size: 12px; min-height: 48px; }
+  .capture-options .input-hint { font-size: 11px; line-height: 1.3; margin-bottom: 5px; }
+}

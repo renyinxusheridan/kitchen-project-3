@@ -16,6 +16,7 @@
   <script src="/app.js" defer></script>
   <script src="/shopping.js" defer></script>
   <script src="/purchases-ui.js" defer></script>
+  <script src="/capture-ui.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#ingredient-list">Skip to My Kitchen</a>
@@ -41,6 +42,14 @@
           <button id="add-ingredient" class="button add-button" type="button" aria-label="Add ingredient"><span aria-hidden="true">+</span> Add</button>
         </div>
       </header>
+      <div class="capture-options" aria-label="Experimental input options">
+        <span class="input-hint">Input prototypes · Add = manual entry</span>
+        <div class="capture-actions">
+          <button class="button secondary" type="button" data-capture="barcode">Scan barcode</button>
+          <button class="button secondary" type="button" data-capture="photo">Add from photo</button>
+          <button class="button secondary" type="button" data-capture="voice">Add by voice</button>
+        </div>
+      </div>
       <div class="category-filter"><select id="category-filter" data-category-filter aria-label="Filter My Kitchen by category"><option value="">All categories</option><option value="null">Uncategorized</option></select></div>
       <div id="ingredient-list" class="list-scroll" tabindex="0" role="region" aria-label="My Kitchen items" aria-busy="true">
         <p id="list-message" class="list-message" role="status" aria-live="polite">Loading your ingredients…</p>
@@ -146,6 +155,24 @@
   <dialog id="shopping-delete-dialog" class="sheet" aria-labelledby="shopping-delete-heading">
     <header class="sheet-header"><h2 id="shopping-delete-heading">Delete shopping item?</h2><button class="button icon-button" type="button" data-close aria-label="Close dialog">×</button></header>
     <div class="sheet-content"><div id="shopping-delete-content"></div><p id="shopping-operation-message" class="form-message" role="status" aria-live="polite" aria-atomic="true"></p></div>
+  </dialog>
+  <dialog id="capture-dialog" class="sheet" aria-labelledby="capture-heading">
+    <header class="sheet-header"><h2 id="capture-heading">Review capture</h2><button class="button icon-button" data-close type="button" aria-label="Cancel capture">×</button></header>
+    <div class="sheet-content">
+      <p id="capture-message" class="form-message" role="status" aria-live="polite"></p>
+      <div id="capture-source"></div>
+      <div id="capture-controls"></div>
+      <form id="capture-review" hidden autocomplete="off">
+        <p class="form-hint">Check every item before saving. Name, quantity and unit follow manual entry’s requirements. Other details are optional. Blank values were not identified.</p>
+        <ol id="capture-rows" class="bulk-rows"></ol>
+        <button id="capture-save" class="button primary" type="submit">Confirm and save to My Kitchen</button>
+      </form>
+      <div class="capture-actions capture-footer">
+        <button id="capture-retry" class="button secondary" type="button">Retry capture</button>
+        <button id="capture-manual" class="button secondary" type="button">Use manual entry</button>
+        <button id="capture-cancel" class="button secondary" type="button">Cancel</button>
+      </div>
+    </div>
   </dialog>
   <dialog id="settings-dialog" class="sheet" aria-labelledby="settings-heading">
     <header class="sheet-header"><h2 id="settings-heading">Settings</h2><button class="button icon-button" type="button" data-close aria-label="Close dialog">×</button></header>

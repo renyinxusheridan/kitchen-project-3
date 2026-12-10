@@ -1,35 +1,78 @@
-# Kitchen inventory and grocery workflow
+# Kitchen Project 3 — input prototypes
 
-Plain HTML/CSS/JavaScript, Express and MongoDB, using the existing shared kitchen dataset. Categories, storage locations and confirmed ingredient aliases are shared. Unit preferences, the last-used storage and the selected navigation tab are browser-specific localStorage settings. There is no new account/ownership model.
+Project 3 repository: **https://github.com/renyinxusheridan/kitchen-project-3**
 
-Production uses the existing Vercel project at **https://kitchen-api-ten.vercel.app/**. Keep Vercel-only release commits marked `[skip netlify]` so the connected Netlify site does not deploy them. Database migrations are explicit operations, separate from deployment.
+Project 3 website: **https://kitchen-project-3.vercel.app**
 
-## Local development and verification
+Barcode, Photo and Voice are separate experimental inputs for user testing alongside the existing manual **Add** flow. They do not represent a decision to keep every method. The existing Kitchen interface, inventory CRUD, shopping list, Compare and Settings remain available. Input methods appear in My Kitchen; leave Compare to access them.
+
+**Project 2 must remain unchanged:** repository `renyinxusheridan/kitchen-api`, site `kitchen-api-ten.vercel.app`, database `kitchen_app`. Check `pwd` and `git remote -v` before editing or deploying. Project 3 defaults to `kitchen_project3` and refuses `DB_NAME=kitchen_app`. Its connection explicitly selects the database, overriding any database path in the connection URI. Nothing copies or migrates Project 2 data.
+
+## Secure setup
+
+Use Node 24 or 26, MongoDB Atlas (transactions require a replica set), and the Gemini Developer API. No account system has been added; this remains a shared kitchen.
 
 ```sh
 npm ci
-npm run preview:workflow
+cp .env.example .env
+# Enter credentials privately in .env, never in source files or Git.
+npm run build
+npm start
 ```
 
-Open **http://localhost:3230/__review** for isolated phone/tablet/desktop viewports, or **http://localhost:3230/** for the app. This fixture server never reads `.env` or connects to Atlas; all writes are in memory and reset when the process restarts. Fixtures include yesterday/today/+1/+3/+4/no-expiry stock, a stale Egg link, different units and ambiguous Tomatoes. The preview's `/__snapshot` and failure-injection endpoints exist only in this local fixture process, not in the deployed API.
+Set these variables in the ignored **Project 3 checkout’s `.env`**, or in **[Vercel → kitchen-project-3 → Settings → Environment Variables](https://vercel.com/renyin-xu-sheridan/kitchen-project-3/settings/environment-variables)**. Choose Production and the preview/development environments you intend to use, save, then redeploy. Never put secrets in browser JavaScript, a `PUBLIC_` variable, a prompt, or a commit.
+
+| Variable | Value / purpose |
+| --- | --- |
+| `MONGODB_URI` | Private Atlas connection string from Atlas → Connect → Drivers. Use a database user authorized for `kitchen_project3`; URL-encode credential characters. |
+| `DB_NAME` | **`kitchen_project3`**, separate from Project 2. |
+| `GEMINI_API_KEY` | Private API key from your intended AI Studio project, server only. |
+| `GEMINI_MODEL` | **`gemini-3.5-flash-lite`**. No default model or automatic fallback is used. |
+| `PORT` | Optional local port; defaults to `3000`. |
+
+Google’s [model documentation](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) identifies `gemini-3.5-flash-lite` as the stable model with image/audio input and structured text output. On December 10, 2026, the user’s AI Studio Rate Limit page also listed Gemini 3.5 Flash Lite on the free tier with nonzero quota. This does not replace a successful request with the configured key. Before extracting, the server gets model metadata with that key and requires `generateContent`; the successful check is cached for five minutes. It never silently substitutes models or enables billing. Keep the intended AI Studio project on the free tier if you require no charges; API code cannot change a project’s billing tier.
+
+For a fresh Project 3 database, optional category/location seeding uses the existing explicit migrations. Review each preview first; use these only with `DB_NAME=kitchen_project3`:
+
+```sh
+npm run migrate:categories
+npm run migrate:categories -- --apply
+npm run migrate:workflow
+npm run migrate:workflow -- --apply
+```
+
+Empty databases also work with Uncategorized / Unassigned, and categories/locations can be created in Settings. Deployment never runs a migration or copies existing records. Do not reuse Project 2’s deployment linkage, `.vercel/`, `.netlify/` or local `.env` file.
+
+## Capture and review
+
+- **Scan barcode:** rear camera → local `barcode-detector` / ZXing WebAssembly decoding → server Open Food Facts lookup → editable draft. The implementation follows the requested [barcode reference](https://github.com/ixd-system-design/barcode). Name, brand, package size, image, ingredients and reported allergens are shown when available. Product quantity is package-size information, not the number purchased; count and inventory unit remain blank for review. EAN/UPC and numeric food barcodes only; QR, unreadable codes, missing products and network failures offer retry/manual entry. Camera frames stay in the browser; only the code is sent to the lookup service. The decoder/WASM are built into same-origin `/vendor/` assets, with no runtime decoder CDN dependency.
+- **Add from photo:** take or upload JPEG/PNG/WebP → local resize to at most 1600px → preview → explicitly propose items with Gemini → review with photo still visible. Extracts only clear names, visible counts and printed package contents. Uncertain fields stay blank and are flagged. AI cannot set photo expiry, storage or category: the server clears them. No hidden quantities or food-based expiry guesses.
+- **Add by voice:** record at most 30 seconds → listen → explicitly propose items with Gemini → multiple editable drafts. Preserves captured wording, units and package contents. “1 bag containing 8 mandarins” is one bag with contents in the package-size field; “8 bags” is eight bags. Only explicitly spoken locations and unambiguous full calendar dates can populate optional fields. Relative or ambiguous dates remain blank for correction. An exact saved location/category name can be selected, with the captured wording displayed for review; unmatched names stay Unassigned/Uncategorized until the user chooses a saved value.
+
+All methods use **one shared review**, with editable names, positive quantities, free-text custom units, package contents, saved categories/locations and optional expiry dates. The normal inventory validation applies: name/positive quantity/unit required; category/location/date/package size optional. No AI-only required fields or inferred defaults. Remove wrong drafts, cancel, or choose manual entry. Nothing is saved until **Confirm and save to My Kitchen**. Each successful row uses the existing `POST /api/ingredients` transaction/stock-batch logic, then disappears from review. Other rows remain for correction/retry.
+
+Repeated clicks are locked in the UI. Each confirmed row sends a UUID `Idempotency-Key`; a durable `capture_receipts` entry and inventory creation commit in the same transaction. Retries of the same key/payload return the saved record; changed payloads with a completed key are rejected. A lost/uncertain response keeps that payload frozen for safe retry; a definite validation error allows correction. Keys are for a single review session, so after reloading check My Kitchen before deliberately starting another capture of the same groceries. Each new capture is independent and creates no chat session/history.
+
+Camera/microphone access requires HTTPS or localhost and explicit browser permission. Denial, missing/busy hardware and unsupported recording offer recovery. Cancel, Escape, retry, backgrounding or navigation stops active tracks; a late permission result is stopped rather than reopening capture. Cancel aborts pending recognition requests. A request already sent to Google can still consume quota after cancellation. Saving locks cancellation until its result is known.
+
+Photo/audio are transient browser previews and independent server requests to Gemini; the app does not persist raw media or include keys/provider error bodies in logs. Saved stock and receipts contain confirmed grocery data. Each media payload is capped at 3 MB, below Vercel’s function request limit after base64 encoding. The server times out lookup/AI requests and handles quotas, unavailable keys/models, malformed AI output and provider outages with retry/manual fallback. Recognition quality still requires testing with representative groceries, labels, lighting, accents and devices.
+
+## Build, test and deploy
 
 ```sh
 npm run build
 npm test
-npm run verify:workflow
+npx playwright install chromium
+npm run test:e2e
 ```
 
-The build checks JavaScript syntax. Unit/API tests use isolated fake collections and the existing frontend DOM adapter. `verify:workflow` uses the privately configured Atlas connection **only with a uniquely named disposable database** (`kitchen_workflow_check_<timestamp>`), performs real transaction/write checks, then drops only that database. It never uses `kitchen_app`. The older `verify:categories` script likewise uses its own disposable database; `verify:api` is read-only.
+`npm run build` checks application syntax and bundles the pinned barcode decoder plus WASM and license notices into ignored `public/vendor/`. `vercel.json` explicitly runs `npm run build` before the Express deployment. Static assets come from `public/`; `app.js` exports the Express handler with the original relative `/api` routes.
 
-For a real development database, privately configure `MONGODB_URI`, `DB_NAME` and optionally `PORT` in an ignored `.env`, then use `npm start` at http://localhost:3000/. This connects to the configured database, unlike the memory-only preview. Node 24 and 26 are supported. Never commit `.env`, credentials or `.netlify/`.
+`npm run preview:workflow` opens an isolated in-memory kitchen on **http://localhost:3230/** (viewport review at `/__review`). It never reads `.env` or connects to Atlas. Browser tests use this server, generated camera/audio fixtures, mocked recognition responses, and real memory-backed inventory transactions. Fixture endpoints exist only in that preview process. The preview’s real capture routes require credentials for real Gemini/OFF calls; automated tests intercept those calls.
 
-## Vercel deployment
+`verify:api` is read-only against the configured database. `verify:workflow` / `verify:categories` use uniquely named disposable databases, never `kitchen_app` or production data, and remove only those disposable databases. They need private Atlas credentials. No real database verification should be claimed from memory tests alone.
 
-The existing Vercel project deploys `main` using the Express preset in `vercel.json`. `app.js` exports the Express HTTP handler while retaining `createApp` for local development and API tests. An explicit `/` route serves `public/index.html`, and Vercel serves the remaining `public/` assets from its CDN. API requests retain their existing `/api/ingredients`, `/api/shopping-items`, and `/api/categories` paths.
-
-Configure `MONGODB_URI` and `DB_NAME` in the Vercel project environment, then redeploy after environment changes. The database connection remains lazy and cached across warm requests. Deployment does not run migrations or modify existing records. Never commit `.env`, credentials, or local `.vercel/` files.
-
-For a Vercel-only Git push, include `[skip netlify]` in the commit message to prevent the connected Netlify site from deploying that push.
+Push only to `renyinxusheridan/kitchen-project-3`, branch `main`. Keep `[skip netlify]` in release commits to avoid the legacy Netlify workflow. Verify Vercel’s deployment **source SHA matches the pushed commit**, status is Ready, then smoke-check the production URL. Environment changes require a new deployment. Credentials and deployment metadata stay ignored.
 
 ## My Kitchen and Compare
 
@@ -105,7 +148,7 @@ The workflow migration seeds Fridge, Freezer and Pantry without duplicate names,
 
 ## API
 
-All paths use the existing relative `/api` convention. IDs are MongoDB ObjectId strings; categoryId/storageId accept null fallbacks. Mutations validate server-side. APIs are shared and uncached. Errors return readable 400/404/409 or sanitized 500 responses; request JSON is bounded at 128 KB.
+All paths use the existing relative `/api` convention. IDs are MongoDB ObjectId strings; categoryId/storageId accept null fallbacks. Mutations validate server-side. APIs are shared and uncached. Inventory APIs accept up to 128 KB of JSON. Capture JSON accepts up to 4,300 KB, with decoded media capped at 3 MB. Errors hide credentials and provider internals.
 
 | Method and path | Behavior |
 | --- | --- |
@@ -132,14 +175,6 @@ Transfer rows contain shoppingItemId, actual quantity/unit, storageId, optional 
 
 Legacy `category=protein/grains/fruits_vegetables/other` and `storage=fridge/freezer/pantry` are accepted as aliases. The former `POST /api/shopping-items/:id/purchase` remains available for older clients using destination new/existing; it now appends a batch rather than replacing an older expiry/location. New UI purchases use bulk review and never require a destination dropdown.
 
-## Verification for this update
+## Verification status for Project 3
 
-The local build and **49 tests** pass. Tests cover migration preservation/reruns, location management/deletion rollback, category and combined filters, required expiry states and ordering, daylight-saving calendar boundaries, checklist persistence and removal, hidden selection counts, stale links, Egg/Eggs/aliases/ambiguity, different expiry/unit batches, targeted batch editing/removal, concurrent/repeated submissions, receipt/removal failure rollback, retry after list removal, and individual purchases after later stock deletion.
-
-Real MongoDB checks in the disposable workflow database passed migration/rerun preservation, location create/rename/duplicate rejection/deletion, hidden picked-up selection, actual persisted batches with differing units/dates, confirmed aliases, concurrent idempotency, injected completion failure rollback, partial retry, batch editing/removal and fresh-read persistence. The disposable database was removed.
-
-Safari browser checks used the isolated fixture server at 320×568, 390×844, 768×1024 and 1280×800. They covered category synchronization from either panel (including All/Uncategorized and active-view entry), expiry labels/order in Compare, picking/unchecking, unplanned Add and Remove, hidden-category review, corrected quantities, shared storage, ambiguous one-tap matching and visible alias confirmation, location creation/rename/assigned deletion, batch editing/removal, reload persistence and partial-failure retry with the failed row retaining 3.25. The final narrow-phone Compare layout provides 110px independently scrolling stock windows with a 20px gap; controls measured at least 44px, inputs at least 16px, with no horizontal overflow. Very short phones temporarily hide the single-view switch inside Compare; Exit Compare remains visible and restores it. Tablet and desktop panels remain side by side and the review is a centered dialog.
-
-The production workflow migration was applied after a private backup of the affected collections. It retained the original fields of all five ingredients and both shopping items, added their stock batches/storage references/checklist state, and seeded three storage locations. A second run changed zero records. Backup files and credentials remain outside Git.
-
-Physical-device software keyboards were not tested. Package sizes must be supplied when known and are never inferred or converted; unknown plurals outside the conservative vocabulary require an explicit match/alias.
+Completed checks are recorded after the implementation in `VERIFICATION.md`. The older Project 2 verification and production-migration claims do not apply to Project 3. Real Atlas persistence and Gemini extraction require configured credentials; physical-phone cameras, microphone permissions, keyboards and recognition accuracy require device testing. Use the same grocery tasks for manual, barcode, photo and voice; record completion time, corrections, failures and participant preference separately for each prototype.
