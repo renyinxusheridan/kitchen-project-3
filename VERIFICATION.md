@@ -24,7 +24,7 @@ The real public Open Food Facts v2 lookup also returned HTTP 200 and the expecte
 
 At the initial Vercel settings inspection, Project 3 had only `DB_NAME`; no local/environment MongoDB URI or Gemini key was available. Enter `MONGODB_URI`, `DB_NAME=kitchen_project3`, `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-3.5-flash-lite` in **Project 3 → Settings → Environment Variables**, then redeploy. README contains the exact secure setup location. Do not paste secrets into chat or Git.
 
-Until configured, real Atlas inventory reads/writes and Gemini photo/voice recognition accuracy cannot be claimed as passing. Fake database and AI fixtures do not establish those results. Test fresh-read persistence after creating, editing and removing a disposable test item in `kitchen_project3`, then exercise a grocery photo and a short spoken multi-item description. Check “1 bag containing 8 mandarins” versus “8 bags”, missing/ambiguous information, custom units and explicit dates/locations.
+Real Atlas inventory and shopping checks subsequently passed as recorded below. Gemini photo/voice recognition accuracy is still unverified without active Gemini server settings; fake AI responses do not establish that result. After configuring Gemini, exercise a grocery photo and a short spoken multi-item description. Check “1 bag containing 8 mandarins” versus “8 bags”, missing/ambiguous information, custom units and explicit dates/locations.
 
 Physical iOS/Android camera focus, permission dialogs, microphone capture, Safari MP4/M4A audio acceptance, software keyboards, background interruptions, difficult lighting, labels and accents remain phone tests. These prototypes do not include a controlled user-study result; compare each with manual entry using the same grocery tasks.
 
@@ -34,4 +34,8 @@ The first pushed commit `4bc2db9` received Vercel success for deployment `BHW3LD
 
 Production inventory, shopping, category and storage reads returned HTTP 200 with empty collections, showing that the MongoDB connection had become available. The live barcode lookup returned HTTP 200 with Nutella product details. The capture status endpoint still reported Gemini unconfigured at that time. No production stock was changed by those read checks.
 
-The final deployment and production smoke-test results are reported with the final pushed commit and live URL; local test success alone does not establish production readiness.
+The follow-up application commit `5a6a3d3` received Vercel success for deployment `58h4z7FtDr2y1jtXytJnaXebZpqL`. Both `/vendor/barcode.js` and `/vendor/zxing_reader.wasm` then returned HTTP 200 with JavaScript / WebAssembly content types. Live `/api/captures/status` still returned `configured: false` and `model: null`.
+
+Disposable, uniquely named production checks in Project 3 passed inventory creation, fresh-read persistence, editing to 2.5 with a custom unit/package contents/full expiry date, and concurrent/repeated idempotent saves returning one identity. Shopping creation, picked-up persistence and unchecking also passed. Both disposable visible records were deleted by their returned IDs; unrelated records were not touched. Durable capture receipts intentionally remain as part of normal duplicate-save protection. No test writes went to Project 2.
+
+The final documentation-only commit records these results. Deployment success and the final live URL are also reported in the task response. The remaining blockers are Gemini server configuration/actual recognition checks and physical-phone verification.
