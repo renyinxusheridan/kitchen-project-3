@@ -66,7 +66,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-`npm run build` checks application syntax and bundles the pinned barcode decoder plus WASM and license notices into ignored `public/vendor/`. `vercel.json` explicitly runs `npm run build` before the Express deployment. Static assets come from `public/`; `app.js` exports the Express handler with the original relative `/api` routes.
+`npm run build` checks application syntax and bundles the pinned barcode decoder plus WASM and license notices into committed `public/vendor/`. The generated decoder files are committed so the Express preset’s static-file collection includes them reliably. Regenerate them with `npm run build` whenever the decoder dependency changes. `vercel.json` also requests `npm run build`. Static assets come from `public/`; `app.js` exports the Express handler with the original relative `/api` routes.
 
 `npm run preview:workflow` opens an isolated in-memory kitchen on **http://localhost:3230/** (viewport review at `/__review`). It never reads `.env` or connects to Atlas. Browser tests use this server, generated camera/audio fixtures, mocked recognition responses, and real memory-backed inventory transactions. Fixture endpoints exist only in that preview process. The preview’s real capture routes require credentials for real Gemini/OFF calls; automated tests intercept those calls.
 

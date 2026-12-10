@@ -1,0 +1,4 @@
+Barcode decoder: barcode-detector (MIT), zxing-wasm (MIT), ZXing-C++ (Apache-2.0).
+https://github.com/Sec-ant/barcode-detector
+https://github.com/Sec-ant/zxing-wasm
+https://github.com/zxing-cpp/zxing-cpp

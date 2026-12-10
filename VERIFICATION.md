@@ -28,4 +28,10 @@ Until configured, real Atlas inventory reads/writes and Gemini photo/voice recog
 
 Physical iOS/Android camera focus, permission dialogs, microphone capture, Safari MP4/M4A audio acceptance, software keyboards, background interruptions, difficult lighting, labels and accents remain phone tests. These prototypes do not include a controlled user-study result; compare each with manual entry using the same grocery tasks.
 
-Deployment and production smoke-test results are reported with the pushed commit and live URL after deployment; local test success alone does not establish production readiness.
+## Production checks
+
+The first pushed commit `4bc2db9` received Vercel success for deployment `BHW3LDE9HwcEq3re5u2tP6RqVa15`. Production HTML and capture UI returned HTTP 200. A smoke check found that newly generated, ignored decoder assets were omitted by deployment static-file collection; the follow-up commits the reproducible vendor assets so they are included as source static files.
+
+Production inventory, shopping, category and storage reads returned HTTP 200 with empty collections, showing that the MongoDB connection had become available. The live barcode lookup returned HTTP 200 with Nutella product details. The capture status endpoint still reported Gemini unconfigured at that time. No production stock was changed by those read checks.
+
+The final deployment and production smoke-test results are reported with the final pushed commit and live URL; local test success alone does not establish production readiness.
