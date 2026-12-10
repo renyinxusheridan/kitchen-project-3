@@ -8,7 +8,7 @@
   const review = $('#capture-review');
   const rowsNode = $('#capture-rows');
   const save = $('#capture-save');
-  let session = 0, method, stream, recorder, timer, scanTimer, request, media, objectUrl, rows = [], saving = false;
+  let session = 0, method, stream, recorder, timer, scanTimer, request, media, objectUrl, rows = [], saving = false, lastBarcode = null;
   const node = (tag,text,className) => { const el=document.createElement(tag); if (text !== undefined) el.textContent=text; if(className) el.className=className; return el; };
   const button = (text,action) => { const el=node('button',text,'button secondary'); el.type='button'; el.addEventListener('click',action); return el; };
   const message = (text,error=false) => { status.textContent=text; status.className='form-message'+(error?' error':''); };
@@ -21,7 +21,9 @@
   function clearCapture() {
     ++session; request?.abort(); request=null; stopDevices();
     if (objectUrl) URL.revokeObjectURL(objectUrl);
-    objectUrl=null; media=null; rows=[];
+    objectUrl=null; media=null; rows=[]; lastBarcode=null;
+    dialog.classList.remove('capture-reviewing'); controls.before(source);
+    $('#capture-retry').textContent='Retry capture';
     review.hidden=true; source.replaceChildren(); controls.replaceChildren(); rowsNode.replaceChildren();
   }
   function cancel() {
@@ -45,7 +47,7 @@
   async function json(url, options={}) {
     const response=await fetch(url,{...options, signal:request?.signal});
     const data=await response.json();
-    if(!response.ok) throw Error(data.error || 'The request failed. Retry or use manual entry.');
+    if(!response.ok) throw Object.assign(Error(data.error || 'The request failed. Retry or use manual entry.'),{code:data.code,lookup:data.lookup});
     return data;
   }
   function friendly(error,device) {
@@ -59,9 +61,9 @@
     clearCapture(); method=kind; message('');
     $('#capture-heading').textContent=kind==='barcode'?'Scan barcode':kind==='photo'?'Add from photo':'Add by voice';
     if(kind==='barcode') {
-      controls.append(node('p','Point the rear camera at a food product’s EAN or UPC barcode. QR codes are unsupported. Nothing is saved until you confirm.','form-hint'),button('Start camera',startBarcode));
+      controls.append(node('p','Point the rear camera at a food barcode. QR codes are unsupported. Nothing is saved until you confirm.','form-hint'),button('Start camera',startBarcode));
       const form=node('form'), label=node('label','Or enter the barcode number');
-      const input=node('input'); input.id='capture-barcode'; input.inputMode='numeric'; input.pattern='[0-9]{8}|[0-9]{12}|[0-9]{13}|[0-9]{14}'; input.required=true; label.htmlFor=input.id;
+      const input=node('input'); input.id='capture-barcode'; input.inputMode='numeric'; input.pattern='[0-9]{8,14}'; input.required=true; label.htmlFor=input.id;
       const find=button('Look up barcode',()=>{}); find.type='submit';
       form.append(label,input,find); form.addEventListener('submit',event=>{event.preventDefault(); if(form.reportValidity()) lookup(input.value);}); controls.append(form);
     } else if(kind==='photo') {
@@ -106,7 +108,7 @@
       const result=await json('/api/captures/extract',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:method,mimeType:media.type.startsWith('audio/mp4')?'audio/m4a':media.type.split(';')[0],data})});
       if(id!==session) return;
       if(!result.items?.length) throw Error('No groceries were identified. Retry with a clearer capture or use manual entry.');
-      showDrafts(result.items);
+      await showDrafts(result.items,result.transcript);
     } catch(error) { if(id===session && error.name!=='AbortError') message(friendly(error),true); }
     finally { if(id===session) {request=null;for(const el of controls.querySelectorAll('button,input')) el.disabled=false;} }
   }
@@ -138,7 +140,7 @@
   }
   async function startBarcode() {
     if(!navigator.mediaDevices?.getUserMedia){message('Camera access requires HTTPS and a supported browser. Enter a barcode number or use manual entry.',true);return;}
-    const id=++session; stopDevices(); message('Waiting for camera permission…');
+    const id=++session; request?.abort();request=null;stopDevices();message('Waiting for camera permission…');
     const start=controls.querySelector('button'); start.disabled=true;
     try {
       const acquired=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
@@ -148,7 +150,7 @@
       const {BarcodeDetector,setZXingModuleOverrides}=await import('/vendor/barcode.js');
       setZXingModuleOverrides({locateFile:path=>path.endsWith('.wasm')?'/vendor/zxing_reader.wasm':path});
       if(id!==session)return;
-      const detector=new BarcodeDetector({formats:['ean_8','ean_13','upc_a','upc_e','itf','qr_code']});
+      const detector=new BarcodeDetector({formats:['ean_8','ean_13','upc_a','upc_e','itf','code_128','qr_code']});
       message('Scanning… hold the barcode steady in good light.');
       timer=setTimeout(()=>{if(id===session){++session;stopDevices();start.disabled=false;message('No readable barcode found. Retry, enter its number, or use manual entry.',true);}},20000);
       async function scan(){
@@ -168,7 +170,12 @@
   }
   async function lookup(code) {
     if(request)return;
-    stopDevices(); const id=session;request=new AbortController();message('Looking up product in Open Food Facts…');
+    code=String(code).trim();lastBarcode=code;
+    const input=$('#capture-barcode');if(input)input.value=code;
+    $('#capture-retry').textContent='Retry lookup';
+    stopDevices(); const id=session;request=new AbortController();message('Looking up '+code+'…');
+    review.hidden=true;rows=[];rowsNode.replaceChildren();
+    source.replaceChildren(node('p','Barcode: '+code,'input-hint'));
     try {
       const result=await json('/api/captures/barcode/'+encodeURIComponent(code)); if(id!==session)return;
       const p=result.product;source.replaceChildren();
@@ -176,8 +183,12 @@
       source.append(node('p','Open Food Facts · '+code),node('p',[p.brands,p.packageSize].filter(Boolean).join(' · ')));
       if(p.ingredients){const details=node('details');details.append(node('summary','Product ingredients'),node('p',p.ingredients));source.append(details);}
       if(p.allergens)source.append(node('p','Reported allergens: '+p.allergens));
-      showDrafts([{name:p.name,quantity:'',unit:'',packageSize:p.packageSize,sourceText:[p.name,p.brands,p.packageSize].filter(Boolean).join(' · ')}]);
-    }catch(error){if(id===session && error.name!=='AbortError')message(friendly(error),true);}
+      if(result.lookup){const detail=node('p','Lookup '+result.lookup.requestId+' · HTTP '+result.lookup.upstreamStatus+' · '+result.lookup.attempts+' attempt(s)','input-hint');source.append(detail);}
+      await showDrafts([{name:p.name,quantity:'',unit:'',packageSize:p.packageSize,sourceText:[p.name,p.brands,p.packageSize].filter(Boolean).join(' · ')}]);
+    }catch(error){if(id===session && error.name!=='AbortError'){
+      message(friendly(error),true);
+      if(error.lookup){const details=node('details');details.append(node('summary','Lookup details'),node('p',[error.code,'Request '+error.lookup.requestId,error.lookup.upstreamStatus?'Upstream HTTP '+error.lookup.upstreamStatus:'Network/timeout',error.lookup.networkCode].filter(Boolean).join(' · '),'input-hint'));source.append(details);}
+    }}
     finally{if(id===session)request=null;}
   }
   function field(row,key,label,type='text',max) {
@@ -185,7 +196,7 @@
     if(max)input.maxLength=max;
     if(['name','quantity','unit'].includes(key))input.required=true;
     if(type==='date'){input.min='0001-01-01';input.max='9999-12-31';}
-    if(type==='number'){input.min='0';input.step='any';input.inputMode='decimal';}
+    if(type==='number'){input.min='0';input.step=key==='contentsCount'?'1':'any';input.inputMode='decimal';}
     input.addEventListener('input',()=>{input.setCustomValidity('');row.draft[key]=input.value;});
     row.inputs[key]=input;
     const wrap=node('div',undefined,'field'),title=node('label',label);title.htmlFor=input.id;wrap.append(title,input);return wrap;
@@ -193,27 +204,52 @@
   function reference(row,key,label,api,hint) {
     const wrap=node('div',undefined,'field'), title=node('label',label),select=node('select');select.id='draft-'+row.key+'-'+key;title.htmlFor=select.id;
     api.set(select,'');
-    if(hint){const match=api.values().filter(v=>v.name.toLowerCase()===hint.toLowerCase());if(match.length===1)select.value=match[0]._id;}
+    const matched=globalThis.captureDrafts.matchReference(api.values(),hint);
+    if(matched)select.value=matched._id;
     row.draft[key]=select.value;row.inputs[key]=select;select.addEventListener('change',()=>row.draft[key]=select.value);
-    wrap.append(title,select);return wrap;
+    wrap.append(title,select);
+    if(hint && !matched){
+      const suggestion=node('p','Suggested “'+hint+'” has no saved match. Choose a location or add it in Settings.','input-hint capture-suggestion');
+      if(key==='categoryId')suggestion.textContent='Suggested category “'+hint+'” has no saved match.';
+      wrap.append(suggestion);
+      select.addEventListener('change',()=>{suggestion.hidden=!!select.value;});
+    }
+    return wrap;
   }
-  function showDrafts(items) {
-    stopDevices(); controls.replaceChildren();rowsNode.replaceChildren();review.hidden=false;
+  async function showDrafts(items,transcript='') {
+    const id=session;stopDevices();message('Preparing review…');
+    // Re-fetch before matching: a capture can outlast initial loading or a
+    // location can be added on another device. No reference is ever created.
+    await Promise.allSettled([globalThis.categoryUI.refresh(),globalThis.storageUI.refresh()]);
+    if(id!==session)return;
+    controls.replaceChildren();rowsNode.replaceChildren();review.hidden=false;dialog.classList.add('capture-reviewing');
+    if(method!=='photo') {
+      const details=node('details',undefined,'capture-source-details');
+      details.append(node('summary',method==='barcode'?'Product & lookup details':'Recording & captured wording'),...source.childNodes);
+      if(transcript)details.append(node('p',transcript,'capture-wording'));
+      source.replaceChildren(details);review.after(source);
+    }
     rows=items.map(draft=>({key:crypto.randomUUID(),draft,inputs:{},submitted:null}));
+    const labels={name:'name',quantity:'quantity',unit:'unit',contentsCount:'contents count',expiryDate:'expiry',storage:'location',category:'category',packageSize:'package size'};
     for(const [index,row] of rows.entries()) {
       const el=node('li',undefined,'bulk-review-row capture-row');row.el=el;
-      el.append(node('h3','Item '+(index+1)));
-      if(row.draft.sourceText)el.append(node('p','Captured wording: '+row.draft.sourceText,'capture-wording'));
-      if(row.draft.uncertainFields?.length)el.append(node('p','Review uncertain or missing: '+row.draft.uncertainFields.join(', '),'form-hint'));
-      if(row.draft.storage)el.append(node('p','Spoken location: '+row.draft.storage+' — check the saved location below.','form-hint'));
-      if(row.draft.category)el.append(node('p','Suggested category: '+row.draft.category+' — check below.','form-hint'));
+      const header=node('div',undefined,'capture-row-header');
+      const remove=button('Remove item',()=>{if(saving)return;rows=rows.filter(r=>r!==row);el.remove();save.disabled=!rows.length;if(!rows.length)message('All drafts removed. Retry, use manual entry, or cancel.');});
+      header.append(node('h3','Item '+(index+1)),remove);el.append(header);
+      const uncertain=[...new Set([...(row.draft.uncertainFields||[]),...['name','quantity','unit'].filter(key=>row.draft[key]==null || row.draft[key]==='')])].map(key=>labels[key]).filter(Boolean);
+      if(uncertain.length)el.append(node('p','Check: '+uncertain.join(', ')+'.','input-hint capture-uncertainty'));
       el.append(field(row,'name','Item name','text',100));
-      const amount=node('div',undefined,'field-row');amount.append(field(row,'quantity','Quantity','number'),field(row,'unit','Unit (custom wording allowed)','text',40));el.append(amount);
-      el.append(field(row,'packageSize','Package contents / size (optional)','text',60), reference(row,'categoryId','Category (optional)',globalThis.categoryUI,row.draft.category),reference(row,'storageId','Storage location (optional)',globalThis.storageUI,row.draft.storage),field(row,'expiryDate','Expiry date (optional)','date'));
-      row.feedback=node('p',undefined,'form-message');row.feedback.setAttribute('role','status');el.append(row.feedback);
-      el.append(button('Remove item',()=>{if(saving)return;rows=rows.filter(r=>r!==row);el.remove();save.disabled=!rows.length;if(!rows.length)message('All drafts removed. Retry capture, use manual entry, or cancel.');}));rowsNode.append(el);
+      const amount=node('div',undefined,'field-row');amount.append(field(row,'quantity','Quantity','number'),field(row,'unit','Unit','text',40));el.append(amount);
+      const locationDate=node('div',undefined,'field-row');
+      locationDate.append(reference(row,'storageId','Storage location (optional)',globalThis.storageUI,row.draft.storage),field(row,'expiryDate','Expiry date (optional)','date'));el.append(locationDate);
+      if(row.draft.contentsCount!=='' && row.draft.contentsCount!=null)el.append(field(row,'contentsCount','Contents count (optional)','number'));
+      const more=node('details',undefined,'capture-more');more.append(node('summary','More details'),reference(row,'categoryId','Category (optional)',globalThis.categoryUI,row.draft.category),field(row,'packageSize','Package size (optional)','text',60));
+      if(!row.inputs.contentsCount)more.append(field(row,'contentsCount','Contents count (optional)','number'));
+      el.append(more);
+      if(row.draft.sourceText && !transcript){const wording=node('details',undefined,'capture-wording-details');wording.append(node('summary','Captured wording'),node('p',row.draft.sourceText,'capture-wording'));el.append(wording);}
+      row.feedback=node('p',undefined,'form-message');row.feedback.setAttribute('role','status');el.append(row.feedback);rowsNode.append(el);
     }
-    save.disabled=false;message('Drafts ready. Correct missing or uncertain details, then confirm to save.');
+    save.disabled=false;message('Review items before saving.');
   }
   review.addEventListener('submit',async event=>{
     event.preventDefault();if(saving || !rows.length)return;
@@ -221,14 +257,17 @@
       row.inputs.name.setCustomValidity(row.inputs.name.value.trim()?'':'Enter an item name.');
       row.inputs.quantity.setCustomValidity(Number(row.inputs.quantity.value)>0 && Number.isFinite(Number(row.inputs.quantity.value))?'':'Enter a quantity greater than zero.');
       row.inputs.unit.setCustomValidity(row.inputs.unit.value.trim()?'':'Enter a unit.');
+      const count=row.inputs.contentsCount.value;
+      row.inputs.contentsCount.setCustomValidity(!count || (Number.isSafeInteger(Number(count)) && Number(count)>0)?'':'Enter a whole contents count greater than zero, or leave blank.');
+      row.inputs.packageSize.setCustomValidity((globalThis.captureDrafts.packageLabel(row.inputs.packageSize.value,count)||'').length<=60?'':'Keep the package size and contents label under 60 characters.');
     }
-    if(!review.reportValidity())return;
+    if(!review.checkValidity()){for(const detail of review.querySelectorAll('details'))if([...detail.querySelectorAll('input,select')].some(input=>!input.validity.valid))detail.open=true;review.reportValidity();return;}
     lockSave(true);message('Saving confirmed items…');let successes=0;
     try {
       for(const row of [...rows]) {
         // Freeze this payload before dispatch. An uncertain network result retries exactly
         // this payload/key, so even a successful write with a lost response cannot duplicate.
-        row.submitted ||= {name:row.inputs.name.value,quantity:Number(row.inputs.quantity.value),unit:row.inputs.unit.value,packageSize:row.inputs.packageSize.value||null,categoryId:row.inputs.categoryId.value||null,storageId:row.inputs.storageId.value||null,expiryDate:row.inputs.expiryDate.value||null};
+        row.submitted ||= {name:row.inputs.name.value,quantity:Number(row.inputs.quantity.value),unit:row.inputs.unit.value,packageSize:globalThis.captureDrafts.packageLabel(row.inputs.packageSize.value,row.inputs.contentsCount.value),categoryId:row.inputs.categoryId.value||null,storageId:row.inputs.storageId.value||null,expiryDate:row.inputs.expiryDate.value||null};
         try {
           const response=await fetch('/api/ingredients',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':row.key},body:JSON.stringify(row.submitted)});
           const data=await response.json();
@@ -250,7 +289,7 @@
   for(const el of document.querySelectorAll('[data-capture]'))el.addEventListener('click',()=>begin(el.dataset.capture));
   $('#capture-cancel').addEventListener('click',cancel);
   $('#capture-manual').addEventListener('click',()=>{if(saving)return;cancel();$('#add-ingredient').click();});
-  $('#capture-retry').addEventListener('click',()=>{if(!saving)setup(method);});
+  $('#capture-retry').addEventListener('click',()=>{if(saving)return;if(method==='barcode' && lastBarcode)lookup(lastBarcode);else setup(method);});
   document.addEventListener('visibilitychange',()=>{if(document.hidden && stream){++session;stopDevices();message('Capture stopped while the app was hidden. Retry when ready.');for(const el of controls.querySelectorAll('button'))el.disabled=false;}});
   window.addEventListener('pagehide',()=>{++session;stopDevices();request?.abort();});
 })();

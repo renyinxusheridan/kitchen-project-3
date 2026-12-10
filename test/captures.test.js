@@ -74,3 +74,28 @@ test('Project 3 refuses Project 2 database before any MongoClient is created',()
  const connection=database.createDatabaseConnection({Client:class{constructor(){assert.fail('Must not connect');}},env:{MONGODB_URI:'mongodb://example.invalid',DB_NAME:'kitchen_app'}});
  assert.throws(()=>connection.getDatabase(),{code:'PROJECT2_DATABASE_BLOCKED'});
 });
+
+test('Voice proposal diagnostics identify exactly what parsing retains or blanks, and preserve explicit contents',async()=>{
+ const proposal={name:'apples',quantity:1,unit:'bag',contentsCount:12,packageSize:null,storage:'fridge',expiryDate:null,sourceText:'a bag of apples that has a total of 12 in it',uncertainFields:[]};
+ const handle=capture(async url=>url.endsWith(':generateContent')?extraction([proposal]):okay({supportedGenerationMethods:['generateContent']}));
+ const response=await handle(event('/extract','POST',{...input,kind:'voice',mimeType:'audio/wav',includeDiagnostics:true}),{});
+ const result=JSON.parse(response.body);assert.equal(response.statusCode,200);assert.deepEqual(result.diagnostics.proposals[0],proposal);
+ for(const key of ['name','quantity','unit','contentsCount','storage'])assert.equal(result.items[0][key],proposal[key]);
+ assert.equal(result.items[0].expiryDate,'');assert.ok(!response.body.includes(env.GEMINI_API_KEY));
+ const normal=JSON.parse((await handle(event('/extract','POST',{...input,kind:'voice',mimeType:'audio/wav'}),{})).body);assert.equal(normal.diagnostics,undefined);
+ const [unknown]=sanitizeDrafts({items:[{name:null,quantity:null,unit:null,contentsCount:null,uncertainFields:[]}]},'voice');
+ assert.equal(unknown.name,'');assert.equal(unknown.quantity,'');assert.equal(unknown.contentsCount,'');
+ const [uncertain]=sanitizeDrafts({items:[{...proposal,uncertainFields:['name','contentsCount']}]},'voice');
+ assert.equal(uncertain.name,'');assert.equal(uncertain.contentsCount,'');assert.equal(uncertain.quantity,1);assert.equal(uncertain.unit,'bag');
+ assert.match(promptFor('voice'),/introduced by "a", "an" or "one" as quantity 1/);
+ assert.match(promptFor('voice'),/put both in the fridge/);
+});
+test('Contents remain separate from package quantity and match saved references without case or spacing changes to display names',()=>{
+ const {packageLabel,matchReference}=require('../public/capture-drafts');
+ assert.equal(packageLabel('',12),'contains 12');assert.equal(packageLabel('500 g',12),'500 g · contains 12');assert.equal(packageLabel('1 L',''),'1 L');assert.equal(packageLabel('',null),null);
+ const fridge={_id:'fridge-id',name:'FrIdGe'};
+ assert.equal(matchReference([fridge],'  fridge  '),fridge);
+ assert.equal(matchReference([{_id:'custom',name:'My Cool Drawer'}],'my  cool drawer')._id,'custom');
+ assert.equal(matchReference([],'fridge'),null);assert.equal(matchReference([fridge],'freezer'),null);
+ assert.equal(matchReference([fridge,{_id:'other',name:'FRIDGE'}],'fridge'),null);
+});

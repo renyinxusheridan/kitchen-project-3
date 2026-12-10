@@ -16,6 +16,7 @@
   <script src="/app.js" defer></script>
   <script src="/shopping.js" defer></script>
   <script src="/purchases-ui.js" defer></script>
+  <script src="/capture-drafts.js" defer></script>
   <script src="/capture-ui.js" defer></script>
 </head>
 <body>
@@ -163,7 +164,7 @@
       <div id="capture-source"></div>
       <div id="capture-controls"></div>
       <form id="capture-review" hidden autocomplete="off">
-        <p class="form-hint">Check every item before saving. Name, quantity and unit follow manual entry’s requirements. Other details are optional. Blank values were not identified.</p>
+        <p class="form-hint">Name, quantity and unit are required. Other details are optional.</p>
         <ol id="capture-rows" class="bulk-rows"></ol>
         <button id="capture-save" class="button primary" type="submit">Confirm and save to My Kitchen</button>
       </form>
