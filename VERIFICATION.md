@@ -5,8 +5,8 @@ Project 3 is deployed at **https://kitchen-project-3.vercel.app**. Its MongoDB c
 ## Automated local checks
 
 - `npm run build` passes syntax checking and bundles the pinned barcode decoder/WASM. Generated decoder assets and license notices are committed so Vercel’s Express static-file collection includes them reliably.
-- `npm test`: **57 passing** unit/API tests (49 existing tests and 8 capture tests). Existing inventory CRUD, batches, shopping transfers, categories, locations, expiry ordering, matching and transaction rollback remain covered. The database-default assertion now expects Project 3.
-- `npm run test:e2e`: **14 passing** Chromium browser tests against the memory-only preview server. No Atlas credentials were loaded by this fixture server. Browser tests mock recognition responses while running the real decoder, forms, MediaRecorder and memory-backed inventory API.
+- `npm test`: **63 passing** unit/API tests (49 existing tests and 14 capture/barcode tests). Existing inventory CRUD, batches, shopping transfers, categories, locations, expiry ordering, matching and transaction rollback remain covered. The database-default assertion now expects Project 3.
+- `npm run test:e2e`: **21 passing** browser tests (20 Chromium and 1 WebKit) against the memory-only preview server. No Atlas credentials were loaded by this fixture server. Browser tests mock recognition responses while running the real decoder, forms, MediaRecorder and memory-backed inventory API.
 - Layout at 320×568, 390×844, 768×1024 and 1280×800 has no document horizontal overflow. Inventory and Compare lists remain independently scrollable; Compare category synchronization works. Input methods appear after leaving Compare. Capture buttons meet the existing 44px minimum touch height. The 60px mobile header inset is preserved. Phone/desktop and photo-review screenshots were visually inspected.
 - Actual EAN camera-fixture decoding runs through the bundled ZXing WASM. Tests cover product detail review, QR rejection, unreadable-code timeout, not-found fallback and release of camera tracks.
 - Photo upload/resize/preview, visible photo during review, missing required quantity/unit, correction, optional blank date/location/category, custom names/units, removal, cancellation, Escape and manual fallback pass.
@@ -53,4 +53,12 @@ Completed after these changes: **63 unit/API tests**, **21 browser tests** (20 C
 
 The test runner is pinned to Playwright 1.59.0 because 1.66's driver was incompatible with the frozen macOS 14 WebKit build before page setup. The full suite passed with the pinned runner, matching Chromium 147 and the supported WebKit build. A stalled browser installer was bypassed with the documented optional Chromium executable-path setting; no application behavior was changed for testing.
 
-Post-deployment real barcode and raw-model/draft comparisons are recorded after the release is live.
+Live verification of application commit `4c3ddc66aa6cac4e91ef590a3ea11da1f04f9dcc` passed after Vercel marked deployment `9s2ozxfEovf7ZMNMnDhu18rGZfSn` successful:
+
+- `2891536521` returned HTTP 404 / PRODUCT_NOT_FOUND with upstreamStatus 404, one attempt, and a request ID. It was sent unchanged. Known product `3017620422003` returned HTTP 200 and Nutella details.
+- Production page, new `capture-drafts.js` helper, capture JavaScript, styles and Gemini status returned HTTP 200. Gemini remained configured as `gemini-3.5-flash-lite`.
+- A real Gemini request using synthetic speech for “a bag of apples that has a total of 12 in it” returned raw proposal name apples, quantity 1, unit bag, contentsCount 12. The sanitized draft retained all four values unchanged; optional missing fields became blank.
+- A second independent synthetic-speech request containing the apples, “one box of milk ... December 26, 2026” and “Put both in the fridge” returned raw storage fridge for BOTH items. Both sanitized drafts retained that location. Milk retained quantity 1, unit box, expiry 2026-12-26; apples retained a blank expiry. Raw proposals were compared directly with sanitized drafts through explicit per-request diagnostics.
+- The production saved-location list was still empty. No Fridge reference was created. The UI regression with existing mixed-case FrIdGe data matches both items by ID; the empty/unmatched case shows a clear suggestion and leaves assignment optional.
+
+These live checks created no inventory or location records. Physical iPhone Safari retesting remains recommended because WebKit emulation does not reproduce every native keyboard/date-picker interaction. The final documentation-only commit records the successful deployment checks; application behavior remains the tested code above.
