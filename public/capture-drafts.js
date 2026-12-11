@@ -9,7 +9,10 @@
   function packageLabel(size,count) {
     return [String(size || '').trim(),count!=='' && count!=null ? 'contains '+count : ''].filter(Boolean).join(' · ') || null;
   }
-  const api={matchReference,packageLabel};
+  function aliasChoiceAllowed(policy,targetId) {
+    return !!policy && !policy.blocked && !policy.exactNameIds.length && (!policy.aliasTargetId || policy.aliasTargetId===String(targetId));
+  }
+  const api={matchReference,packageLabel,aliasChoiceAllowed};
   root.captureDrafts=api;
   if(typeof module==='object')module.exports=api;
 })(globalThis);

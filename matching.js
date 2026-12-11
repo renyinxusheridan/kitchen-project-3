@@ -14,14 +14,14 @@ function resolveMatch(item, inventory, aliases = []) {
   const normalized = normalizeName(item.name);
   const alias = aliases.find(alias => alias._id === normalized);
   const confirmed = alias && inventory.find(food => String(food._id) === String(alias.ingredientId));
-  if (confirmed) return { kind: 'alias', ingredient: confirmed };
+  if (confirmed) return alias.suggestOnly ? {kind:'ambiguous',candidates:[confirmed]} : { kind: 'alias', ingredient: confirmed };
   const exact = inventory.filter(food => normalizeName(food.name) === normalized);
   const candidates = exact.length ? exact : inventory.filter(food => conservativeName(food.name) === conservativeName(item.name));
   if (candidates.length === 1) return { kind: exact.length ? 'exact' : 'plural', ingredient: candidates[0] };
   return candidates.length ? { kind: 'ambiguous', candidates } : { kind: 'new' };
 }
-async function rememberAlias(database,session,name,ingredientId) {
+async function rememberAlias(database,session,name,ingredientId,{suggestOnly=false}={}) {
   await database.collection('ingredient_aliases').updateOne({ _id: normalizeName(name) },
-    { $set: { ingredientId: new ObjectId(String(ingredientId)), displayName: name, confirmedAt: new Date() } },{ session, upsert: true });
+    { $set: { ingredientId: new ObjectId(String(ingredientId)), displayName: name, confirmedAt: new Date(), ...(suggestOnly?{suggestOnly:true}:{}) } },{ session, upsert: true });
 }
 module.exports = { normalizeName, conservativeName, resolveMatch, rememberAlias };

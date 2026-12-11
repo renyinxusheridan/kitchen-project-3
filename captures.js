@@ -1,6 +1,8 @@
 const express = require('express');
 const { fail } = require('./categories');
 const { createBarcodeLookup } = require('./barcode-lookup');
+const { reviewCaptureMatches,saveCapturePurchase } = require('./capture-matching');
+const { populateInventory } = require('./stock');
 
 const MAX_MEDIA_BYTES = 3 * 1024 * 1024;
 const fields = ['name','quantity','unit','category','storage','expiryDate','packageSize','sourceText','contentsCount'];
@@ -59,6 +61,12 @@ function createCaptureRouter({ env = process.env, fetchImpl = globalThis.fetch, 
     }
     try { return await response.json(); } catch { throw fail(502,'Gemini returned an unreadable response. Retry or use manual entry.'); }
   }
+  router.post('/matches',async(req,res,next)=>{
+    try{res.json(await reviewCaptureMatches(req.body?.names));}catch(error){next(error);}
+  });
+  router.post('/save',async(req,res,next)=>{
+    try{const record=await saveCapturePurchase(req.body,req.get('Idempotency-Key'));res.status(201).json((await populateInventory([record]))[0]);}catch(error){next(error);}
+  });
   router.get('/status',(req,res) => res.json({ configured: configured(), model: env.GEMINI_MODEL || null, maxMediaBytes: MAX_MEDIA_BYTES }));
   const lookupBarcode = createBarcodeLookup({fetchImpl,...barcodeOptions});
   router.get('/barcode/:code',async(req,res,next) => {
@@ -98,7 +106,7 @@ function createCaptureRouter({ env = process.env, fetchImpl = globalThis.fetch, 
   });
   router.use((error,req,res,next) => {
     if(error.retryAfterSeconds)res.set('Retry-After',String(error.retryAfterSeconds));
-    res.status([400,404,413,429,502,503,504].includes(error.status) ? error.status : 503).json({ error: error.status ? error.message : 'Capture failed. Retry or use manual entry.', ...(error.code?{code:error.code,barcode:error.barcode,retryable:!!error.retryable,lookup:error.lookup,retryAfterSeconds:error.retryAfterSeconds}: {}) });
+    res.status([400,404,409,413,429,502,503,504].includes(error.status) ? error.status : 503).json({ error: error.status ? error.message : 'Capture failed. Retry or use manual entry.', ...(error.code?{code:error.code,barcode:error.barcode,retryable:!!error.retryable,lookup:error.lookup,retryAfterSeconds:error.retryAfterSeconds}: {}) });
   });
   return router;
 }

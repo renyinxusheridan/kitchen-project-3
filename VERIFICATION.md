@@ -5,8 +5,8 @@ Project 3 is deployed at **https://kitchen-project-3.vercel.app**. Its MongoDB c
 ## Automated local checks
 
 - `npm run build` passes syntax checking and bundles the pinned barcode decoder/WASM. Generated decoder assets and license notices are committed so Vercel’s Express static-file collection includes them reliably.
-- `npm test`: **63 passing** unit/API tests (49 existing tests and 14 capture/barcode tests). Existing inventory CRUD, batches, shopping transfers, categories, locations, expiry ordering, matching and transaction rollback remain covered. The database-default assertion now expects Project 3.
-- `npm run test:e2e`: **21 passing** browser tests (20 Chromium and 1 WebKit) against the memory-only preview server. No Atlas credentials were loaded by this fixture server. Browser tests mock recognition responses while running the real decoder, forms, MediaRecorder and memory-backed inventory API.
+- `npm test`: **70 passing** unit/API tests (including matching, alias safety and batch/receipt rollback). Existing inventory CRUD, batches, shopping transfers, categories, locations, expiry ordering, matching and transaction rollback remain covered. The database-default assertion now expects Project 3.
+- `npm run test:e2e`: **29 passing** browser tests (27 Chromium and 2 WebKit) against the memory-only preview server. No Atlas credentials were loaded by this fixture server. Browser tests mock recognition responses while running the real decoder, forms, MediaRecorder and memory-backed inventory API.
 - Layout at 320×568, 390×844, 768×1024 and 1280×800 has no document horizontal overflow. Inventory and Compare lists remain independently scrollable; Compare category synchronization works. Input methods appear after leaving Compare. Capture buttons meet the existing 44px minimum touch height. The 60px mobile header inset is preserved. Phone/desktop and photo-review screenshots were visually inspected.
 - Actual EAN camera-fixture decoding runs through the bundled ZXing WASM. Tests cover product detail review, QR rejection, unreadable-code timeout, not-found fallback and release of camera tracks.
 - Photo upload/resize/preview, visible photo during review, missing required quantity/unit, correction, optional blank date/location/category, custom names/units, removal, cancellation, Escape and manual fallback pass.
@@ -62,3 +62,25 @@ Live verification of application commit `4c3ddc66aa6cac4e91ef590a3ea11da1f04f9dc
 - The production saved-location list was still empty. No Fridge reference was created. The UI regression with existing mixed-case FrIdGe data matches both items by ID; the empty/unmatched case shows a clear suggestion and leaves assignment optional.
 
 These live checks created no inventory or location records. Physical iPhone Safari retesting remains recommended because WebKit emulation does not reproduce every native keyboard/date-picker interaction. The final documentation-only commit records the successful deployment checks; application behavior remains the tested code above.
+
+## Existing-item matching review
+
+All capture methods now use a shared read-only inventory matching check and an explicit existing/new decision when a candidate exists. Existing duplicates are never consolidated or removed by deployment, review or name similarity. The manual Add baseline remains unchanged.
+
+Verified locally with **70 unit/API tests and 29 browser tests**, plus build/syntax checking and screenshot review:
+
+- coconut water / organic coconut water suggest an existing identity but do not merge automatically; the user can use it or retain the organic distinction as a new item;
+- generic mushrooms return all relevant stored varieties, with no preselected destination and no generic alias learning;
+- genuinely new food can be confirmed as new; a separate full-inventory picker handles names the conservative lexical suggestions miss;
+- selected purchases keep the existing user-defined name, ID and category, append a new batch and preserve the new quantity, exact custom unit, package contents, storage and expiry; older batches remain byte-for-byte unchanged in tests;
+- different units/package labels remain separate totals; matching units can be summarized without losing distinct dated batches;
+- opted-in alternative names are stored as suggestion-only aliases. Future capture and shopping matching must still obtain an explicit choice for these aliases. Generic names, conflicting aliases and another inventory identity's real name are not silently reassigned;
+- matching is read-only and checks the entire inventory. Editing a draft name invalidates the choice without losing other edits; a changed/deleted inventory target requires fresh review at save time;
+- stock, optional alias and capture receipt are atomic; concurrent submits and lost replies retry the same confirmed payload/key; failed receipt or alias writes roll back stock; a receipt survives later stock deletion;
+- match controls, aliases, editable quantities/date controls and collapsed details remain inside phone-width cards at 320/390/430 pixels in both Chromium and WebKit. These viewport checks are separate from a physical phone test.
+
+The implementation reuses resolveMatch, conservative name normalization, ingredient_aliases, stockOf, purchasedBatch, existing ingredient validation, the inventory matching transaction lock, and a shared appendStockBatch helper also used by shopping transfers. It adds no migration, external matching model or automatic cleanup operation.
+
+Known limits: suggestions are conservative lexical matches, not translation/spelling correction or a guarantee that similar foods are identical. Use the full inventory selector for missed synonyms. Aliases remain optional suggestions, and existing duplicate cleanup needs a separately authorized task. Old browser tabs need reloading to load the new review.
+
+Production deployment and disposable-record verification are recorded after the matching release is live. Existing saved duplicates will not be used as write-test targets.

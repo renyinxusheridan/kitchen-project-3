@@ -8,7 +8,7 @@
   const review = $('#capture-review');
   const rowsNode = $('#capture-rows');
   const save = $('#capture-save');
-  let session = 0, method, stream, recorder, timer, scanTimer, request, media, objectUrl, rows = [], saving = false, lastBarcode = null;
+  let session = 0, method, stream, recorder, timer, scanTimer, request, media, objectUrl, rows = [], saving = false, lastBarcode = null, matchReview = null;
   const node = (tag,text,className) => { const el=document.createElement(tag); if (text !== undefined) el.textContent=text; if(className) el.className=className; return el; };
   const button = (text,action) => { const el=node('button',text,'button secondary'); el.type='button'; el.addEventListener('click',action); return el; };
   const message = (text,error=false) => { status.textContent=text; status.className='form-message'+(error?' error':''); };
@@ -19,7 +19,7 @@
     stream?.getTracks().forEach(track => track.stop()); stream=null;
   }
   function clearCapture() {
-    ++session; request?.abort(); request=null; stopDevices();
+    ++session; request?.abort(); request=null; stopDevices();matchReview?.dispose();matchReview=null;
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl=null; media=null; rows=[]; lastBarcode=null;
     dialog.classList.remove('capture-reviewing'); controls.before(source);
@@ -249,6 +249,7 @@
       if(row.draft.sourceText && !transcript){const wording=node('details',undefined,'capture-wording-details');wording.append(node('summary','Captured wording'),node('p',row.draft.sourceText,'capture-wording'));el.append(wording);}
       row.feedback=node('p',undefined,'form-message');row.feedback.setAttribute('role','status');el.append(row.feedback);rowsNode.append(el);
     }
+    matchReview?.dispose();matchReview=globalThis.createCaptureMatchReview(rows,{isBusy:()=>saving});
     save.disabled=false;message('Review items before saving.');
   }
   review.addEventListener('submit',async event=>{
@@ -262,16 +263,17 @@
       row.inputs.packageSize.setCustomValidity((globalThis.captureDrafts.packageLabel(row.inputs.packageSize.value,count)||'').length<=60?'':'Keep the package size and contents label under 60 characters.');
     }
     if(!review.checkValidity()){for(const detail of review.querySelectorAll('details'))if([...detail.querySelectorAll('input,select')].some(input=>!input.validity.valid))detail.open=true;review.reportValidity();return;}
+    if(!matchReview?.validate())return;
     lockSave(true);message('Saving confirmed items…');let successes=0;
     try {
       for(const row of [...rows]) {
         // Freeze this payload before dispatch. An uncertain network result retries exactly
         // this payload/key, so even a successful write with a lost response cannot duplicate.
-        row.submitted ||= {name:row.inputs.name.value,quantity:Number(row.inputs.quantity.value),unit:row.inputs.unit.value,packageSize:globalThis.captureDrafts.packageLabel(row.inputs.packageSize.value,row.inputs.contentsCount.value),categoryId:row.inputs.categoryId.value||null,storageId:row.inputs.storageId.value||null,expiryDate:row.inputs.expiryDate.value||null};
+        row.submitted ||= {name:row.inputs.name.value,quantity:Number(row.inputs.quantity.value),unit:row.inputs.unit.value,packageSize:globalThis.captureDrafts.packageLabel(row.inputs.packageSize.value,row.inputs.contentsCount.value),categoryId:row.inputs.categoryId.value||null,storageId:row.inputs.storageId.value||null,expiryDate:row.inputs.expiryDate.value||null,...matchReview.decision(row)};
         try {
-          const response=await fetch('/api/ingredients',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':row.key},body:JSON.stringify(row.submitted)});
+          const response=await fetch('/api/captures/save',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':row.key},body:JSON.stringify(row.submitted)});
           const data=await response.json();
-          if(!response.ok){if(response.status>=400 && response.status<500)row.submitted=null;throw Error(data.error||'Unable to save this item.');}
+          if(!response.ok){if(response.status>=400 && response.status<500)row.submitted=null;if(data.code==='CAPTURE_MATCH_REVIEW_REQUIRED')matchReview.refresh(row);throw Error(data.error||'Unable to save this item.');}
           globalThis.kitchenUnits?.remember(row.submitted.unit);rows=rows.filter(r=>r!==row);row.el.remove();successes++;
         }catch(error){
           row.feedback.textContent=row.submitted?'Save result is uncertain. Retry this same confirmed item safely, or check My Kitchen before starting another capture.':friendly(error);
@@ -284,6 +286,7 @@
     }finally{
       lockSave(false);
       for(const row of rows)if(row.submitted)for(const input of Object.values(row.inputs))input.disabled=true;
+      matchReview?.sync();
     }
   });
   for(const el of document.querySelectorAll('[data-capture]'))el.addEventListener('click',()=>begin(el.dataset.capture));

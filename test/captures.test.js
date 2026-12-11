@@ -2,11 +2,11 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const express = require('express');
 const serverless = require('serverless-http');
-const { createCaptureRouter, sanitizeDrafts, promptFor } = require('../captures');
 const database = require('../db');
 const { memoryDatabase } = require('./memory-db.cjs');
 const memory=memoryDatabase();
 database.getDatabase=async()=>memory.db;database.withTransaction=work=>memory.transact(work);
+const { createCaptureRouter, sanitizeDrafts, promptFor } = require('../captures');
 const { createApp }=require('../app');
 const env={GEMINI_API_KEY:'private-test-key',GEMINI_MODEL:'gemini-3.5-flash-lite'};
 function event(path,method='GET',body,headers={}) {return {httpMethod:method,path,headers:{...(body ? {'content-type':'application/json'}:{}),...headers},body:body?JSON.stringify(body):null,isBase64Encoded:false};}

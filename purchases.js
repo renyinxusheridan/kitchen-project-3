@@ -2,7 +2,7 @@ const { ObjectId } = require('mongodb');
 const { getDatabase, withTransaction, connectionErrorMessage } = require('./db');
 const { fail, categoryIdOf, touchCategory, populateCategories } = require('./categories');
 const { storageIdOf, touchStorage, validId } = require('./storage');
-const { stockOf, populateInventory, purchasedBatch } = require('./stock');
+const { populateInventory, purchasedBatch, appendStockBatch } = require('./stock');
 const { resolveMatch, rememberAlias } = require('./matching');
 const { validateIngredient } = require('./ingredient-validation');
 async function reviewPurchases() {
@@ -61,12 +61,7 @@ async function transferOne(raw, { requirePicked = true } = {}) {
     await touchStorage(database,session,storageId);
     const batch = purchasedBatch({ ...row, storageId }, item._id);
     if (ingredient) {
-      const existingBatches = stockOf(ingredient);
-      const compatible = existingBatches.filter(batch => batch.unit === row.unit && (batch.packageSize || null) === (row.packageSize || null)).reduce((sum,batch)=>sum+batch.quantity,0);
-      if (!Number.isFinite(compatible + row.quantity)) throw fail(400,'The quantity is too large. Enter a smaller purchased quantity.');
-      const batches = [...existingBatches,batch];
-      // Keep the identity/category, and every older batch, exactly as saved.
-      ingredient = await inventory.findOneAndUpdate({ _id: ingredient._id },{ $set: { batches, stockVersion: 1 } },{ session, returnDocument: 'after', upsert: false });
+      ingredient = await appendStockBatch(database,session,ingredient,batch);
     } else {
       const categoryId = Object.hasOwn(row,'categoryId') ? row.categoryId : categoryIdOf(item);
       await touchCategory(database,session,categoryId);

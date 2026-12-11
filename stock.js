@@ -1,5 +1,5 @@
 const { ObjectId } = require('mongodb');
-const { populateCategories } = require('./categories');
+const { populateCategories, fail } = require('./categories');
 const { storageIdOf, locationMap } = require('./storage');
 function stockOf(ingredient) {
   return Array.isArray(ingredient.batches) ? ingredient.batches : [{
@@ -37,6 +37,12 @@ async function populateInventory(items) {
 function purchasedBatch(purchase, itemId) {
   return { _id: new ObjectId(), quantity: purchase.quantity, unit: purchase.unit,
     storageId: purchase.storageId ?? null, expiryDate: purchase.expiryDate || null,
-    sourceShoppingItemId: itemId, purchasedAt: new Date(), packageSize: purchase.packageSize || null };
+    ...(itemId?{sourceShoppingItemId:itemId}:{}), purchasedAt: new Date(), packageSize: purchase.packageSize || null };
 }
-module.exports = { stockOf, compareExpiry, summarize, populateInventory, purchasedBatch };
+async function appendStockBatch(database,session,ingredient,batch) {
+  const existing=stockOf(ingredient);
+  const compatible=existing.filter(stock=>stock.unit===batch.unit && (stock.packageSize||null)===(batch.packageSize||null)).reduce((sum,stock)=>sum+stock.quantity,0);
+  if(!Number.isFinite(compatible+batch.quantity))throw fail(400,'The quantity is too large. Enter a smaller purchased quantity.');
+  return database.collection('ingredients').findOneAndUpdate({_id:ingredient._id},{$set:{batches:[...existing,batch],stockVersion:1}},{session,returnDocument:'after',upsert:false});
+}
+module.exports = { appendStockBatch, stockOf, compareExpiry, summarize, populateInventory, purchasedBatch };

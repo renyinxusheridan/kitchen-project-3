@@ -6,7 +6,8 @@ async function load(page){await page.goto('/');await expect(page.locator('#ingre
 async function upload(page){await page.getByRole('button',{name:'Add from photo',exact:true}).click();await page.locator('#capture-upload-photo').setInputFiles({name:'groceries.png',mimeType:'image/png',buffer:await fixture()});await expect(page.getByRole('button',{name:'Propose items from photo'})).toBeVisible();}
 async function mockExtraction(page,items=[photoDraft]){await page.route('**/api/captures/extract',route=>route.fulfill({json:{items}}));}
 async function drafts(page){await upload(page);await page.getByRole('button',{name:'Propose items from photo'}).click();await expect(page.locator('#capture-review')).toBeVisible();}
-async function fillRequired(page,name='My custom oat milk'){const row=page.locator('.capture-row').first();await row.getByLabel('Item name',{exact:true}).fill(name);await row.getByLabel('Quantity',{exact:true}).fill('1.5');await row.getByLabel('Unit').fill('my cartons');return row;}
+async function keepNew(row){await expect(row.locator('.capture-match')).not.toContainText('Checking existing');const choice=row.getByRole('button',{name:'Keep as new item',exact:true});if(await choice.isVisible())await choice.click();}
+async function fillRequired(page,name='My custom oat milk'){const row=page.locator('.capture-row').first();await row.getByLabel('Item name',{exact:true}).fill(name);await row.getByLabel('Quantity',{exact:true}).fill('1.5');await row.getByLabel('Unit').fill('my cartons');await keepNew(row);return row;}
 const snapshot=async request=>(await request.get('/__snapshot')).json();
 
 test('Mobile and desktop preserve list space, Compare, accessible labels and no horizontal overflow',async({page})=>{
@@ -50,7 +51,7 @@ test('Missing required values prevent saving, all review fields remain editable,
  await page.locator('#capture-save').click();expect((await snapshot(request)).ingredients.length).toBe(before);
  const row=await fillRequired(page);await row.getByLabel('Expiry date (optional)').fill('2027-02-28');
  await row.getByText('More details',{exact:true}).click();await row.getByLabel('Category (optional)').selectOption({label:'Grains'});await row.getByLabel('Storage location (optional)').selectOption({label:'Pantry'});
- await page.route('**/api/ingredients',async route=>route.request().method()==='POST'?route.fulfill({status:400,json:{error:'Please review the item.'}}):route.continue());
+ await page.route('**/api/captures/save',async route=>route.request().method()==='POST'?route.fulfill({status:400,json:{error:'Please review the item.'}}):route.continue());
  await page.locator('#capture-save').click();await expect(row.locator('.form-message')).toContainText('Please review');
  await expect(row.getByLabel('Quantity',{exact:true})).toHaveValue('1.5');await expect(row.getByLabel('Item name',{exact:true})).toBeEnabled();
  await page.keyboard.press('Escape');
@@ -58,7 +59,7 @@ test('Missing required values prevent saving, all review fields remain editable,
 test('Lost save response retries the frozen payload and same key without adding inventory twice',async({page,request})=>{
  await load(page);await mockExtraction(page);await drafts(page);await fillRequired(page,'Lost response fixture');
  let first=true;const keys=[];
- await page.route('**/api/ingredients',async route=>{
+ await page.route('**/api/captures/save',async route=>{
   if(route.request().method()!=='POST')return route.continue();keys.push(route.request().headers()['idempotency-key']);
   if(first){first=false;await route.fetch();return route.abort('failed');}return route.continue();
  });
@@ -152,7 +153,7 @@ test('Fresh case-insensitive location matching applies both voice items, content
  const apples=page.locator('.capture-row').first(),milk=page.locator('.capture-row').nth(1);
  await expect(apples.getByLabel('Contents count (optional)')).toHaveValue('12');await apples.getByLabel('Contents count (optional)').fill('11');
  for(const row of [apples,milk])await expect(row.getByLabel('Storage location (optional)')).toHaveValue('6b0600000000000000000001');
- await expect(milk.getByLabel('Expiry date (optional)')).toHaveValue('2026-12-26');expect(locationReads).toBeGreaterThanOrEqual(2);expect(locationWrites).toBe(0);
+ await expect(milk.getByLabel('Expiry date (optional)')).toHaveValue('2026-12-26');expect(locationReads).toBeGreaterThanOrEqual(2);expect(locationWrites).toBe(0);await keepNew(apples);await keepNew(milk);
  await page.locator('#capture-save').click();await expect(page.locator('#capture-dialog')).not.toBeVisible();const state=await snapshot(request);const saved=state.ingredients.find(i=>i.name==='Apples regression');expect(saved.batches[0].quantity).toBe(1);expect(saved.batches[0].unit).toBe('bag');expect(saved.batches[0].packageSize).toBe('contains 11');expect(String(saved.batches[0].storageId)).toBe('6b0600000000000000000001');
 });
 test('Unmatched spoken location is suggested clearly and never created automatically',async({page,request})=>{
