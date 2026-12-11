@@ -83,4 +83,10 @@ The implementation reuses resolveMatch, conservative name normalization, ingredi
 
 Known limits: suggestions are conservative lexical matches, not translation/spelling correction or a guarantee that similar foods are identical. Use the full inventory selector for missed synonyms. Aliases remain optional suggestions, and existing duplicate cleanup needs a separately authorized task. Old browser tabs need reloading to load the new review.
 
-Production deployment and disposable-record verification are recorded after the matching release is live. Existing saved duplicates will not be used as write-test targets.
+Application commit `9bbee41a6c1726b099bf24e51002a6b5e2d45188` deployed successfully on Vercel (`6xgnQE3q2oDUFSDHwjJezPvn4eK5`). Production HTML, capture-matches-ui.js, capture-drafts.js and capture status returned HTTP 200.
+
+Real production matching checks passed. The initial read-only check found two candidates for both coconut water and organic coconut water, a mushroom candidate with generic alias learning blocked, and no dragonfruit candidate. No existing records were changed by that check.
+
+Only newly created, uniquely named disposable identities were used for production writes. Their checks passed qualifier-difference suggestions, multiple mushroom candidates, explicit selection, preservation of the saved name and complete old batch, separate L/bottles totals and distinct expiry dates, concurrent same-key requests adding exactly one batch, Keep as new creating a separate identity, a genuinely new-item path, and HTTP 409 when an unresolved possible match was submitted as new. Only the disposable identities returned by this script were removed afterwards, after checking their original names. No pre-existing user duplicate or alias was modified; no production test aliases were added. Normal durable capture receipts intentionally remain for safe retries.
+
+Alias opt-in, generic-name restrictions, alias conflicts and alias/receipt rollback were tested against isolated collections and in the browser fixture server. Physical phone interaction remains a follow-up check beyond the successful WebKit viewport coverage. The final documentation-only commit records these live checks without changing the tested application code.
