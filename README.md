@@ -210,6 +210,6 @@ The browser projects are `chromium` and `webkit-iphone`; the latter runs the iPh
 
 ## UI update verification — December 12, 2026
 
-The changes are local to the Project 3 checkout at `/private/tmp/kitchen-project-3`. Project 2 and deployments are unchanged. See the latest section in `VERIFICATION.md` for local validation and physical iPhone checks.
+The UI update is published to Project 3’s GitHub `main` branch and live at **https://kitchen-project-3.vercel.app/**. Application release: `4c2979d71361ba6db03de6ecebaffef12a30110f`. Project 2 is unchanged. See the latest section in `VERIFICATION.md` for local and production validation and remaining physical iPhone checks.
 
 `npm run test:e2e` now includes the Add-menu journeys in Chromium and iPhone-sized WebKit. For an already installed custom browser build, the runner accepts optional `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` and `PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH` paths. Tests use the memory-only fixture server and mocked extraction/product lookup responses. Chromium voice tests run the real MediaRecorder with a synthetic audio stream; the frozen macOS WebKit runner uses a recorder adapter to avoid its native permission prompt.

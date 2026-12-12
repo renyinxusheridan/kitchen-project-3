@@ -110,3 +110,17 @@ Final local validation:
 - `git diff --check`: passed. The Project 2 checkout remains unchanged.
 
 Still requires a physical iPhone 16 Pro: Safari's expanding/collapsing toolbar and actual safe-area values; native keyboard/date-picker reachability and focus; real camera autofocus and barcode capture; camera/microphone permission prompts, recording and interruptions; and photo/voice accuracy with actual groceries. This update does not repeat live provider or production persistence verification from earlier sessions.
+
+
+## UI update release — December 12, 2026
+
+Published application commit `4c2979d71361ba6db03de6ecebaffef12a30110f` to `renyinxusheridan/kitchen-project-3`, branch `main`. Vercel reported successful deployment `EUWzdiKGRTQp3DpjJ4qy8oFvKYtH` for that exact commit. The public production URL is **https://kitchen-project-3.vercel.app/**. This release supersedes the earlier local-only status above.
+
+Live read-only verification passed:
+
+- Production HTML, styles, Add-menu JavaScript, capture JavaScript and matching JavaScript returned HTTP 200 and matched the released files byte for byte.
+- Inventory, shopping, categories and storage-location APIs returned HTTP 200 and valid list responses.
+- At 402×874, the warm background rendered correctly and all four entry methods opened from both My Kitchen and Shopping List with the intended destination. Escape closed each dialog and returned focus to the floating Add button.
+- Compare and Settings opened and closed correctly; no browser JavaScript errors occurred.
+
+These checks did not save records, invoke recognition, request camera/microphone access, run migrations or change environment settings. Project 2 was not changed or redeployed. Native iPhone checks listed above remain outstanding. The subsequent documentation-only commit records these results without changing application behavior.
