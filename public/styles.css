@@ -1,4 +1,4 @@
-:root{color-scheme:light;--ink:#20242B;--muted:#626B77;--accent:#24466F;--accent-hover:#193655;--tint:#EAF0F8;--border:#DCE1E7;--paper:#F5F6F8;--white:#FFFFFF;--surface-subtle:#F8F9FB;--field-border:#8994A3;--red:#B42318;--error-bg:#FEF3F2;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:16px}
+:root{color-scheme:light;--ink:#20242B;--muted:#626B77;--accent:#2A587A;--accent-hover:#204560;--tint:#EAF3F9;--border:#DCE1E7;--paper:#F5F6F8;--white:#FFFFFF;--surface-subtle:#F8F9FB;--field-border:#8994A3;--red:#B42318;--error-bg:#FEF3F2;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:16px}
 *{box-sizing:border-box}
 html{height:100%;overflow:hidden}
 body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--paper);color:var(--ink);line-height:1.4}
@@ -95,7 +95,7 @@ input:focus,select:focus{border-color:var(--accent);outline:3px solid var(--acce
 #compare-button[aria-pressed="true"]{border-color:var(--ink);background:var(--tint)}
 .view-switch{display:flex;gap:2px;flex:0 0 auto;width:min(252px,100%);min-width:0;margin:0 auto 4px;padding:1px;border:1px solid var(--border);border-radius:999px;background:var(--tint);-webkit-backdrop-filter:blur(12px) saturate(120%);backdrop-filter:blur(12px) saturate(120%);box-shadow:0 2px 8px #17283f0f}
 .view-switch .button{flex:1;min-width:0;min-height:44px;padding:7px 10px;border:0;border-radius:999px;background:transparent;color:var(--ink);font-weight:600;white-space:nowrap;box-shadow:none}
-.view-switch .button:hover{background:#24466F12}
+.view-switch .button:hover{background:#2A587A12}
 .view-switch .button[aria-pressed="true"]{background:var(--accent);color:#fff}
 .view-switch .button[aria-pressed="true"]:hover{background:var(--accent-hover)}
 .view-switch .button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
@@ -224,7 +224,7 @@ video.capture-preview { transform: none; }
 
 /* One add control for either list, with room to scroll the final row clear. */
 .floating-add-container{position:fixed;z-index:4;right:max(20px,env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom) + var(--keyboard-offset,0px));display:flex;flex-direction:column;align-items:flex-end;gap:12px;pointer-events:none}
-.floating-add{display:grid;place-items:center;width:60px;height:60px;padding:0;border:1px solid #19365533;border-radius:50%;background:var(--accent);color:#fff;box-shadow:0 5px 18px #24466F30;pointer-events:auto}
+.floating-add{display:grid;place-items:center;width:60px;height:60px;padding:0;border:1px solid #20456033;border-radius:50%;background:var(--accent);color:#fff;box-shadow:0 5px 18px #2A587A30;pointer-events:auto}
 .floating-add:hover,.floating-add:active{background:var(--accent-hover)}
 .floating-add svg{display:block;width:28px;height:28px;transform-origin:center;transform:rotate(0deg);transition:transform 220ms ease}
 .is-open .floating-add svg{transform:rotate(45deg)}
