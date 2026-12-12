@@ -124,3 +124,10 @@ Live read-only verification passed:
 - Compare and Settings opened and closed correctly; no browser JavaScript errors occurred.
 
 These checks did not save records, invoke recognition, request camera/microphone access, run migrations or change environment settings. Project 2 was not changed or redeployed. Native iPhone checks listed above remain outstanding. The subsequent documentation-only commit records these results without changing application behavior.
+
+
+## Icon alignment and lighter background — December 12, 2026
+
+Replaced the floating button's font glyph with a symmetric SVG, centered in the existing 60 px button. Both + and its rotated X now share the same geometric center regardless of font metrics. Lightened the page to `#FBFAF7`, card/dialog surfaces to `#FFFEFC`, panel surfaces to `#FDFCF9`, and softened the orange tint and decorative borders. The browser theme colour matches the new page colour.
+
+Validation: build passed; all **14 existing Add-menu browser tests** passed in Chromium and iPhone-sized WebKit. Additional layout measurements confirmed both icon states remain within 0.5 CSS px of the button center in both panels at widths 320, 402 and 1280. Closed/open screenshots were inspected. This update changes presentation only; the remaining physical-device checks above still apply.

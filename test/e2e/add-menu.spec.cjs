@@ -23,7 +23,7 @@ test('One Add control exposes equal actions in both views, rotates, handles keyb
    const action=page.getByRole('button',{name:label,exact:true});await expect(action).toBeVisible();const box=await action.boundingBox();expect(box.height).toBeGreaterThanOrEqual(44);expect(box.width).toBeGreaterThanOrEqual(44);
   }
   await page.keyboard.press('End');await expect(page.getByRole('button',{name:'Add by voice',exact:true})).toBeFocused();await page.keyboard.press('ArrowUp');await expect(page.getByRole('button',{name:'Add from photo',exact:true})).toBeFocused();
-  await expect.poll(()=>page.locator('#floating-add span').evaluate(el=>getComputedStyle(el).transform)).toContain('0.707');
+  await expect.poll(()=>page.locator('#floating-add svg').evaluate(el=>getComputedStyle(el).transform)).toContain('0.707');
   await page.keyboard.press('Escape');await expect(page.locator('#floating-add')).toBeFocused();await expect(page.locator('#floating-add')).toHaveAttribute('aria-expanded','false');
   await page.locator('#floating-add').click();await page.locator('#add-menu-backdrop').click({position:{x:4,y:4}});await expect(page.locator('#floating-add')).toHaveAttribute('aria-expanded','false');
   await page.locator('#floating-add').click();await page.evaluate(()=>document.querySelector('#settings-button').click());await expect(page.locator('#settings-dialog')).toBeVisible();await expect(page.locator('#floating-add')).toHaveAttribute('aria-expanded','false');await expect(page.locator('#settings-dialog [data-close]')).toBeEnabled();await page.keyboard.press('Escape');await expect(page.locator('#settings-dialog')).not.toBeVisible();
@@ -105,5 +105,5 @@ test('iPhone list space, final checkmarks, dynamic keyboard layout, desktop and 
  await page.setViewportSize({width:402,height:874});await open(page,'Add manually');await page.evaluate(()=>{const viewport=new EventTarget();Object.assign(viewport,{height:380,offsetTop:0});Object.defineProperty(window,'visualViewport',{value:viewport,configurable:true});window.dispatchEvent(new Event('resize'));});
  const sheet=await page.locator('#shopping-dialog').boundingBox();expect(sheet.y).toBeGreaterThanOrEqual(0);expect(sheet.y+sheet.height).toBeLessThanOrEqual(381);
  await page.locator('#shopping-name').focus();await page.locator('#shopping-save').scrollIntoViewIfNeeded();const save=await page.locator('#shopping-save').boundingBox();expect(save.y+save.height).toBeLessThanOrEqual(381);await page.keyboard.press('Escape');
- await page.emulateMedia({reducedMotion:'reduce'});await page.locator('#floating-add').click();expect(await page.locator('.add-method').first().evaluate(el=>getComputedStyle(el).transitionDuration)).toBe('0s');expect(await page.locator('#floating-add span').evaluate(el=>getComputedStyle(el).transitionDuration)).toBe('0s');
+ await page.emulateMedia({reducedMotion:'reduce'});await page.locator('#floating-add').click();expect(await page.locator('.add-method').first().evaluate(el=>getComputedStyle(el).transitionDuration)).toBe('0s');expect(await page.locator('#floating-add svg').evaluate(el=>getComputedStyle(el).transitionDuration)).toBe('0s');
 });
