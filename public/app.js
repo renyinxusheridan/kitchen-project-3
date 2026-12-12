@@ -11,6 +11,7 @@ const cancelEditButton = document.querySelector('#cancel-edit-button');
 const formHeading = document.querySelector('#add-heading');
 const operationMessage = document.querySelector('#operation-message');
 const kitchenUI = globalThis.kitchenUI;
+globalThis.kitchenValidation?.bindManual(form, 'quantity');
 const categoryFilter = document.querySelector('#category-filter');
 let adding = false;
 let manualDirty = false;
@@ -57,6 +58,8 @@ function finishEditing() {
   if (batchSelect) document.querySelector('#batch-select-field').hidden = true;
   quantityInput.setCustomValidity('');
   formHeading.textContent = 'Add an ingredient';
+  const alternatives = document.querySelector('#ingredient-dialog .manual-alternatives');
+  if (alternatives) alternatives.hidden = false;
   saveButton.textContent = '+ Add ingredient';
   cancelEditButton.hidden = true;
   syncControls();
@@ -70,6 +73,7 @@ function startEditing(ingredient, selectedBatch) {
   loading = false;
   list.setAttribute('aria-busy', 'false');
   formHeading.textContent = 'Edit an ingredient';
+  if (kitchenUI) document.querySelector('#ingredient-dialog .manual-alternatives').hidden = true;
   form.elements.name.value = ingredient.name;
   if (form.elements.categoryId) globalThis.categoryUI?.set(form.elements.categoryId, ingredient.categoryId);
   const batch = selectedBatch || ingredient.batches?.[0] || ingredient;
@@ -443,6 +447,7 @@ form.addEventListener('submit', async (event) => {
   if (saving || deleting || pendingDelete || shoppingAction) return;
   if (globalThis.categoryUI && !globalThis.categoryUI.available()) { message(formMessage, 'Refresh categories in Settings before saving.', 'error'); return; }
   validateQuantity();
+  if (globalThis.kitchenValidation && !globalThis.kitchenValidation.validate(form)) return;
   if (!form.reportValidity()) return;
   const ingredient = {
     name: form.elements.name.value,
@@ -553,3 +558,9 @@ if (globalThis.window && globalThis.kitchenExpiry) {
   document.addEventListener('visibilitychange',()=>{if(!document.hidden) refreshExpiry();});
   refreshExpiry();
 }
+
+document.querySelector('#ingredient-form-method')?.addEventListener('change', event => {
+  const kind=event.target.value;event.target.value='';if(!kind || saving || editing)return;
+  const seeds=manualDirty ? [globalThis.kitchenValidation.readDraft(form,'quantity')] : [];
+  finishEditing();kitchenUI.dismiss('ingredient-dialog');globalThis.kitchenCapture.begin(kind,'kitchen',seeds);
+});

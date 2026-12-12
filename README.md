@@ -6,11 +6,11 @@ Project 3 website: **https://kitchen-project-3.vercel.app**
 
 My Kitchen and Shopping List share one floating **+** button with four equally visible actions: **Add manually**, **Scan barcode**, **Add from photo** and **Add by voice**. All methods use the view they were opened from. Capture review adds stock in My Kitchen, or an unpicked planned purchase in Shopping List; the existing checkmark and purchase-confirmation flow moves bought items into stock. Compare and Settings remain available. Leave Compare to use the Add menu.
 
-The Project 3 web app uses a warm beige and muted orange theme; Figma documentation is separate. The compact header and full-height list panels use the dynamic viewport, with safe-area space and internal end padding for the floating button. Dialogs follow the visual viewport when a keyboard opens.
+The Project 3 web app uses a light grey background, white cards and deep blue primary controls. This replaces the earlier beige/orange theme; Figma documentation is separate. The compact header and full-height list panels use the dynamic viewport, with safe-area space and internal end padding for the floating button. Dialogs follow the visual viewport when a keyboard opens.
 
 The Add menu supports Escape, normal Tab navigation, arrow keys, Home and End, and returns focus to Add on dismissal. Animations use transform/opacity and respect reduced motion. Opening the menu or choosing a capture method does not request device access: camera/recording starts only with its explicit control.
 
-Capture recovery offers Retry, Switch input method and Enter manually. Switching keeps existing draft fields and confirmed matches; new results append for review. Manual recovery edits the same drafts. Replacing reviewed drafts or closing edited drafts asks before discarding. Uncertain saves retain their original payload/key and must be retried before switching, to prevent duplicate writes. No-barcode availability and missing Open Food Facts coverage have distinct explanations.
+Entry sheets separate the destination, main task, review, alternatives and footer. The primary action follows the current step; Cancel stays neutral. Retry appears only after a capture exists or a recoverable failure. Capture recovery offers Retry, Switch input method and Enter manually. Switching keeps existing draft fields and confirmed matches; new results append for review. Manual recovery edits the same drafts. Replacing reviewed drafts or closing edited drafts asks before discarding. Uncertain saves retain their original payload/key and must be retried before switching, to prevent duplicate writes. No-barcode availability and missing Open Food Facts coverage have distinct explanations.
 
 **Project 2 must remain unchanged:** repository `renyinxusheridan/kitchen-api`, site `kitchen-api-ten.vercel.app`, database `kitchen_app`. Check `pwd` and `git remote -v` before editing or deploying. Project 3 defaults to `kitchen_project3` and refuses `DB_NAME=kitchen_app`. Its connection explicitly selects the database, overriding any database path in the connection URI. Nothing copies or migrates Project 2 data.
 
@@ -127,7 +127,7 @@ One confirmation saves the review. Each item is an independent MongoDB transacti
 
 ## Settings
 
-Units, Categories and Storage locations are equal muted orange headings in the same scrollable sheet/dialog, with the Settings header and close button visible. Categories and locations use the same inline rename/delete pattern, with feedback beside the relevant record. Drafts in other sections remain intact. Escape cancels a focused inline rename/confirmation before closing the dialog, and focus returns to the appropriate row or Settings trigger.
+Units, Categories and Storage locations are equal deep blue headings in the same scrollable sheet/dialog, with the Settings header and close button visible. Categories and locations use the same inline rename/delete pattern, with feedback beside the relevant record. Drafts in other sections remain intact. Escape cancels a focused inline rename/confirmation before closing the dialog, and focus returns to the appropriate row or Settings trigger.
 
 Units include pieces, bags, packs, bottles, cartons, bunches, g, kg, mL and L, plus reusable custom units. An explicit default wins for new entries, otherwise the last-used unit, otherwise pieces. Legacy units remain available while editing. Removing a unit preference never edits saved stock.
 
@@ -210,6 +210,13 @@ The browser projects are `chromium` and `webkit-iphone`; the latter runs the iPh
 
 ## UI update verification — December 12, 2026
 
-The UI update is published to Project 3’s GitHub `main` branch and live at **https://kitchen-project-3.vercel.app/**. The latest visual update centers the floating +/X icon and uses a lighter warm off-white palette. Project 2 is unchanged. See the latest section in `VERIFICATION.md` for local and production validation and remaining physical iPhone checks.
+The UI update is published to Project 3’s GitHub `main` branch and live at **https://kitchen-project-3.vercel.app/**. The latest refinement uses grey/white/deep blue, structured entry sheets and shared inline validation for required details. The floating +/X icon stays centered. Project 2 is unchanged. See the latest section in `VERIFICATION.md` for local and production validation and remaining physical iPhone checks.
 
 `npm run test:e2e` now includes the Add-menu journeys in Chromium and iPhone-sized WebKit. For an already installed custom browser build, the runner accepts optional `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` and `PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH` paths. Tests use the memory-only fixture server and mocked extraction/product lookup responses. Chromium voice tests run the real MediaRecorder with a synthetic audio stream; the frozen macOS WebKit runner uses a recorder adapter to avoid its native permission prompt.
+
+
+## Required details and entry-sheet hierarchy
+
+Manual and recognition review share `public/form-validation.js`: name (trimmed, at most 100 characters), quantity (finite and greater than zero), and unit (trimmed, at most 40 characters). Existing server validation stays authoritative. Recognition immediately highlights missing required details with red borders, pale red backgrounds, visible Required labels, field-specific messages and `aria-invalid`/`aria-describedby`. Review summaries identify affected items. Errors clear as fields become valid; optional blanks remain neutral. Manual validation starts after interaction or a save attempt. Invalid saves retain every draft, reveal/focus the first invalid field, and send no writes.
+
+Barcode separates camera capture from “Enter barcode number instead.” Photo and Voice move from capture to preview, Identify items and review. Other ways to add contains secondary recovery/method controls. A fixed footer sits outside the scroll area so its primary action and Cancel do not cover fields. Manual create flows can switch methods while carrying their fields into review; existing-record edits stay in their original editor.

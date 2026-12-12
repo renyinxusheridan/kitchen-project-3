@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#FBFAF7">
+  <meta name="theme-color" content="#F5F6F8">
   <meta name="description" content="Your kitchen and shopping list, together. Plan groceries and record purchases in one place.">
   <title>Kitchen · Inventory & shopping</title>
   <link rel="stylesheet" href="/styles.css">
@@ -13,6 +13,7 @@
   <script src="/storage-ui.js" defer></script>
   <script src="/expiry.js" defer></script>
   <script src="/units.js" defer></script>
+  <script src="/form-validation.js" defer></script>
   <script src="/app.js" defer></script>
   <script src="/shopping.js" defer></script>
   <script src="/purchases-ui.js" defer></script>
@@ -76,9 +77,9 @@
   </div>
   <p id="app-notice" class="app-notice" role="status" aria-live="polite" aria-atomic="true" hidden></p>
   <noscript><p class="noscript-message">Enable JavaScript to view and manage your kitchen.</p></noscript>
-  <dialog id="ingredient-dialog" class="sheet" aria-labelledby="add-heading">
+  <dialog id="ingredient-dialog" class="sheet entry-sheet" aria-labelledby="add-heading">
     <header class="sheet-header"><h2 id="add-heading">Add an ingredient</h2><button class="button icon-button" type="button" data-close aria-label="Close dialog">×</button></header>
-    <div class="sheet-content"><form autocomplete="off" id="ingredient-form">
+    <div class="sheet-content entry-content"><p class="destination-note">Adding to My Kitchen</p><form autocomplete="off" id="ingredient-form" class="manual-form" novalidate><section class="entry-section"><h3>Item details</h3><p class="form-hint">Name, quantity and unit are required.</p>
           <div class="field">
             <label for="name">Name</label>
             <input id="name" name="name" type="text" maxlength="100" placeholder="e.g. Cherry tomatoes" required>
@@ -95,8 +96,9 @@
             </div>
           </div>
           <p id="quantity-hint" class="input-hint">Quantity must be greater than zero.</p>
+</section><section class="entry-section"><h3>Optional details</h3>
           <div class="field">
-            <label for="storage">Storage location</label>
+            <label for="storage">Storage location <span class="optional">(optional)</span></label>
             <select id="storage" name="storageId" data-storage><option value="">Unassigned</option></select>
           </div>
           <div class="field">
@@ -104,15 +106,16 @@
             <input id="expiryDate" name="expiryDate" type="date" min="0001-01-01" max="9999-12-31">
           </div>
           <details><summary>Package size (optional)</summary><div class="field"><label for="package-size">Package size</label><input id="package-size" name="packageSize" maxlength="60" placeholder="e.g. 500 g bag, 6-pack"></div></details>
-          <div class="field"><label for="category">Category</label><select id="category" name="categoryId" data-category><option value="">Uncategorized</option></select></div>
-          <button class="button primary" id="save-button" type="submit"><span aria-hidden="true">+</span> Add ingredient</button>
-          <button class="button secondary cancel-edit" id="cancel-edit-button" type="button" hidden>Cancel</button>
+          <div class="field"><label for="category">Category <span class="optional">(optional)</span></label><select id="category" name="categoryId" data-category><option value="">Uncategorized</option></select></div>
+</section>
           <p id="form-message" class="form-message" role="status" aria-live="polite" aria-atomic="true"></p>
-        </form></div>
+        </form><section class="entry-section capture-alternatives manual-alternatives"><h3>Other ways to add</h3><label for="ingredient-form-method">Switch input method</label><select id="ingredient-form-method"><option value="">Choose another method…</option><option value="barcode">Scan barcode</option><option value="photo">Add from photo</option><option value="voice">Add by voice</option></select></section></div>
+    <footer class="entry-footer"><button class="button primary" id="save-button" type="submit" form="ingredient-form"><span aria-hidden="true">+</span> Add ingredient</button>
+          <button class="button quiet cancel-edit" id="cancel-edit-button" type="button" hidden>Cancel</button></footer>
   </dialog>
-  <dialog id="shopping-dialog" class="sheet" aria-labelledby="shopping-form-heading">
+  <dialog id="shopping-dialog" class="sheet entry-sheet" aria-labelledby="shopping-form-heading">
     <header class="sheet-header"><h2 id="shopping-form-heading">Add a shopping item</h2><button class="button icon-button" type="button" data-close aria-label="Close dialog">×</button></header>
-    <div class="sheet-content"><div id="shopping-editor"><form autocomplete="off" id="shopping-form">
+    <div class="sheet-content entry-content"><p class="destination-note">Adding to Shopping List</p><div id="shopping-editor"><form autocomplete="off" id="shopping-form" class="manual-form" novalidate><section class="entry-section"><h3>Item details</h3><p class="form-hint">Name, quantity and unit are required.</p>
           <div class="field">
             <label for="shopping-name">Name</label>
             <input id="shopping-name" name="name" type="text" maxlength="100" placeholder="e.g. Cherry tomatoes" required>
@@ -129,12 +132,14 @@
           </div>
           <p id="shopping-quantity-hint" class="input-hint">Quantity must be greater than zero.</p>
 
+</section><section class="entry-section"><h3>Optional details</h3>
           <details><summary>Package size (optional)</summary><div class="field"><label for="shopping-package-size">Package size</label><input id="shopping-package-size" name="packageSize" maxlength="60" placeholder="e.g. 500 g bag, 6-pack"></div></details>
-          <div class="field"><label for="shopping-category">Category</label><select id="shopping-category" name="categoryId" data-category><option value="">Uncategorized</option></select></div>
-          <button class="button primary" id="shopping-save" type="submit"><span aria-hidden="true">+</span> Add shopping item</button>
-          <button class="button secondary cancel-edit" id="shopping-cancel-edit" type="button" hidden>Cancel</button>
+          <div class="field"><label for="shopping-category">Category <span class="optional">(optional)</span></label><select id="shopping-category" name="categoryId" data-category><option value="">Uncategorized</option></select></div>
+</section>
           <p id="shopping-form-message" class="form-message" role="status" aria-live="polite" aria-atomic="true"></p>
-        </form></div></div>
+        </form><section class="entry-section capture-alternatives manual-alternatives"><h3>Other ways to add</h3><label for="shopping-form-method">Switch input method</label><select id="shopping-form-method"><option value="">Choose another method…</option><option value="barcode">Scan barcode</option><option value="photo">Add from photo</option><option value="voice">Add by voice</option></select></section></div></div>
+    <footer class="entry-footer"><button class="button primary" id="shopping-save" type="submit" form="shopping-form"><span aria-hidden="true">+</span> Add shopping item</button>
+          <button class="button quiet cancel-edit" id="shopping-cancel-edit" type="button" hidden>Cancel</button></footer>
   </dialog>
   <dialog id="bulk-dialog" class="sheet" aria-labelledby="bulk-heading">
     <header class="sheet-header"><h2 id="bulk-heading">Review picked-up items</h2><button class="button icon-button" data-close type="button" aria-label="Close dialog">×</button></header>
@@ -159,26 +164,38 @@
     <header class="sheet-header"><h2 id="shopping-delete-heading">Delete shopping item?</h2><button class="button icon-button" type="button" data-close aria-label="Close dialog">×</button></header>
     <div class="sheet-content"><div id="shopping-delete-content"></div><p id="shopping-operation-message" class="form-message" role="status" aria-live="polite" aria-atomic="true"></p></div>
   </dialog>
-  <dialog id="capture-dialog" class="sheet" aria-labelledby="capture-heading">
+  <dialog id="capture-dialog" class="sheet entry-sheet" aria-labelledby="capture-heading">
     <header class="sheet-header"><h2 id="capture-heading">Review capture</h2><button class="button icon-button" data-close type="button" aria-label="Cancel capture">×</button></header>
-    <div class="sheet-content">
+    <div class="sheet-content entry-content">
       <p id="capture-destination" class="destination-note">Adding to My Kitchen</p>
-      <p id="capture-message" class="form-message" role="status" aria-live="polite"></p>
-      <div id="capture-source"></div>
-      <div id="capture-controls"></div>
-      <form id="capture-review" hidden autocomplete="off">
+      <p id="capture-message" class="form-message capture-status" role="status" aria-live="polite"></p>
+      <section id="capture-task" class="entry-section" aria-labelledby="capture-task-heading">
+        <h3 id="capture-task-heading">Capture an item</h3>
+        <div id="capture-controls"></div>
+        <div id="capture-source"></div>
+      </section>
+      <form id="capture-review" class="entry-section" hidden autocomplete="off" novalidate aria-labelledby="capture-review-heading">
+        <h3 id="capture-review-heading">Review items</h3>
+        <p id="capture-required-summary" class="review-required-summary" role="status" aria-live="polite" hidden></p>
         <p class="form-hint">Name, quantity and unit are required. Other details are optional.</p>
         <ol id="capture-rows" class="bulk-rows"></ol>
-        <button id="capture-save" class="button primary" type="submit">Confirm and save to My Kitchen</button>
       </form>
-      <div class="capture-actions capture-footer">
-        <button id="capture-retry" class="button secondary" type="button">Retry capture</button>
-        <button id="capture-manual" class="button secondary" type="button">Enter manually</button>
+      <section id="capture-alternatives" class="entry-section capture-alternatives" aria-labelledby="capture-alternatives-heading">
+        <h3 id="capture-alternatives-heading">Other ways to add</h3>
+        <div class="capture-actions">
+          <button id="capture-retry" class="button secondary" type="button" hidden>Retry capture</button>
+          <button id="capture-no-barcode" class="button secondary" type="button" hidden>No barcode available</button>
+          <button id="capture-manual" class="button secondary" type="button">Enter manually</button>
+        </div>
         <label class="capture-switch-label" for="capture-switch">Switch input method</label>
         <select id="capture-switch"><option value="">Choose another method…</option><option value="barcode">Scan barcode</option><option value="photo">Add from photo</option><option value="voice">Add by voice</option></select>
-        <button id="capture-cancel" class="button secondary" type="button">Cancel</button>
-      </div>
+      </section>
     </div>
+    <footer class="entry-footer">
+      <div id="capture-primary-action"></div>
+      <button id="capture-save" class="button primary" type="submit" form="capture-review" hidden>Confirm and save to My Kitchen</button>
+      <button id="capture-cancel" class="button quiet" type="button">Cancel</button>
+    </footer>
   </dialog>
   <dialog id="settings-dialog" class="sheet" aria-labelledby="settings-heading">
     <header class="sheet-header"><h2 id="settings-heading">Settings</h2><button class="button icon-button" type="button" data-close aria-label="Close dialog">×</button></header>

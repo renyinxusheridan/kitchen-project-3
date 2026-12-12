@@ -6,7 +6,7 @@ async function open(page,method){await page.locator('#floating-add').click();awa
 async function photo(page,items){
  await page.route('**/api/captures/extract',route=>route.fulfill({json:{items}}));
  await page.locator('#capture-upload-photo').setInputFiles({name:'food.png',mimeType:'image/png',buffer:await bwip.toBuffer({bcid:'code128',text:'GROCERIES',scale:2,height:10,padding:10,backgroundcolor:'FFFFFF'})});
- await page.getByRole('button',{name:'Propose items from photo'}).click();await expect(page.locator('#capture-review')).toBeVisible();
+ await page.getByRole('button',{name:'Identify items'}).click();await expect(page.locator('#capture-review')).toBeVisible();
 }
 async function keepNew(page){const match=page.locator('.capture-match').last();await expect(match).not.toContainText('Checking existing');const choice=match.getByRole('button',{name:'Keep as new item',exact:true});if(await choice.isVisible())await choice.click();}
 
@@ -74,9 +74,9 @@ test('Shopping barcode and voice results save planned quantities without stock w
  });
  await load(page);await page.locator('#shopping-tab').click();const before=(await snapshot(request)).ingredients;
  await page.route('**/api/captures/barcode/*',route=>route.fulfill({json:{product:{name:'Menu barcode plan',packageSize:'500 g'}}}));
- await open(page,'Scan barcode');await page.getByLabel('Or enter the barcode number').fill('3017620422003');await page.getByRole('button',{name:'Look up barcode'}).click();await expect(page.locator('.capture-row')).toBeVisible();await page.locator('#capture-review').getByLabel('Planned quantity',{exact:true}).fill('2');await page.locator('#capture-review').getByLabel('Unit',{exact:true}).fill('packs');await keepNew(page);await page.locator('#capture-save').click();await expect(page.locator('#capture-dialog')).not.toBeVisible();
+ await open(page,'Scan barcode');await page.getByLabel('Barcode number').fill('3017620422003');await page.getByRole('button',{name:'Look up barcode'}).click();await expect(page.locator('.capture-row')).toBeVisible();await page.locator('#capture-review').getByLabel('Planned quantity',{exact:true}).fill('2');await page.locator('#capture-review').getByLabel('Unit',{exact:true}).fill('packs');await keepNew(page);await page.locator('#capture-save').click();await expect(page.locator('#capture-dialog')).not.toBeVisible();
  await page.route('**/api/captures/extract',route=>route.fulfill({json:{items:[{name:'Menu voice plan',quantity:1,unit:'bag'}]}}));
- await open(page,'Add by voice');await page.getByRole('button',{name:'Start recording',exact:true}).click();await expect(page.getByRole('button',{name:'Stop recording',exact:true})).toBeVisible();await page.waitForTimeout(600);await page.getByRole('button',{name:'Stop recording',exact:true}).click();await page.getByRole('button',{name:'Propose items from recording'}).click();await expect(page.locator('.capture-row')).toBeVisible();await keepNew(page);await page.locator('#capture-save').click();await expect(page.locator('#capture-dialog')).not.toBeVisible();
+ await open(page,'Add by voice');await page.getByRole('button',{name:'Start recording',exact:true}).click();await expect(page.getByRole('button',{name:'Stop recording',exact:true})).toBeVisible();await page.waitForTimeout(600);await page.getByRole('button',{name:'Stop recording',exact:true}).click();await page.getByRole('button',{name:'Identify items'}).click();await expect(page.locator('.capture-row')).toBeVisible();await keepNew(page);await page.locator('#capture-save').click();await expect(page.locator('#capture-dialog')).not.toBeVisible();
  const after=await snapshot(request);expect(after.ingredients).toEqual(before);for(const name of ['Menu barcode plan','Menu voice plan'])expect(after.shopping_items.find(item=>item.name===name).pickedUp).toBe(false);
 });
 
@@ -85,13 +85,13 @@ test('Edited drafts ask before closing or replacing; switch and append keep exis
  page.once('dialog',dialog=>dialog.dismiss());await page.keyboard.press('Escape');await expect(page.locator('#capture-dialog')).toBeVisible();await expect(page.locator('#capture-review').getByLabel('Quantity',{exact:true})).toHaveValue('7');
  page.once('dialog',dialog=>dialog.dismiss());await page.locator('#capture-retry').click();await expect(page.locator('#capture-review').getByLabel('Quantity',{exact:true})).toHaveValue('7');
  await page.locator('#capture-switch').selectOption('barcode');await expect(page.locator('#capture-review').getByLabel('Quantity',{exact:true})).toHaveValue('7');
- await page.route('**/api/captures/barcode/*',route=>route.fulfill({json:{product:{name:'Second reviewed food',packageSize:'100 g'}}}));await page.getByLabel('Or enter the barcode number').fill('3017620422003');await page.getByRole('button',{name:'Look up barcode'}).click();await expect(page.locator('.capture-row')).toHaveCount(2);await expect(page.locator('.capture-row').first().getByLabel('Quantity',{exact:true})).toHaveValue('7');
+ await page.route('**/api/captures/barcode/*',route=>route.fulfill({json:{product:{name:'Second reviewed food',packageSize:'100 g'}}}));await page.getByLabel('Barcode number').fill('3017620422003');await page.getByRole('button',{name:'Look up barcode'}).click();await expect(page.locator('.capture-row')).toHaveCount(2);await expect(page.locator('.capture-row').first().getByLabel('Quantity',{exact:true})).toHaveValue('7');
  page.once('dialog',dialog=>dialog.accept());await page.keyboard.press('Escape');await expect(page.locator('#capture-dialog')).not.toBeVisible();
 });
 
 test('No barcode and missing database record have distinct explanations and recovery',async({page})=>{
  await load(page);await open(page,'Scan barcode');await page.getByRole('button',{name:'No barcode available',exact:true}).click();await expect(page.locator('#capture-message')).toContainText('Loose produce');
- await page.route('**/api/captures/barcode/*',route=>route.fulfill({status:404,json:{code:'PRODUCT_NOT_FOUND',error:'Not found'}}));await page.getByLabel('Or enter the barcode number').fill('2891536521');await page.getByRole('button',{name:'Look up barcode'}).click();await expect(page.locator('#capture-message')).toContainText('The barcode was read, but the database has no matching record');await expect(page.locator('#capture-switch')).toBeEnabled();await page.getByRole('button',{name:'Enter manually',exact:true}).click();await expect(page.locator('#capture-review')).toBeVisible();
+ await page.route('**/api/captures/barcode/*',route=>route.fulfill({status:404,json:{code:'PRODUCT_NOT_FOUND',error:'Not found'}}));await page.getByLabel('Barcode number').fill('2891536521');await page.getByRole('button',{name:'Look up barcode'}).click();await expect(page.locator('#capture-message')).toContainText('The barcode was read, but the database has no matching record');await expect(page.locator('#capture-switch')).toBeEnabled();await page.getByRole('button',{name:'Enter manually',exact:true}).click();await expect(page.locator('#capture-review')).toBeVisible();
 });
 
 test('iPhone list space, final checkmarks, dynamic keyboard layout, desktop and reduced motion',async({page},info)=>{

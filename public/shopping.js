@@ -1,6 +1,7 @@
 (() => {
   const ui = globalThis.kitchenUI;
   const form = document.querySelector('#shopping-form');
+  globalThis.kitchenValidation?.bindManual(form, 'plannedQuantity');
   const save = document.querySelector('#shopping-save');
   const formMessage = document.querySelector('#shopping-form-message');
   const cards = document.querySelector('#shopping-cards');
@@ -88,6 +89,7 @@
     if(busy || editing || removing)return;
     ++version;loading=false;editing=item || {};
     form.reset();manualDirty=false;
+    document.querySelector('#shopping-dialog .manual-alternatives').hidden=!!item;
     form.elements.name.value=item?.name || '';
     form.elements.plannedQuantity.value=item?.plannedQuantity || 1;
     form.elements.packageSize.value=item?.packageSize || '';
@@ -122,6 +124,7 @@
     if(!globalThis.categoryUI.available()){message(formMessage,'Refresh categories in Settings before saving.',true);return;}
     const quantity=Number(form.elements.plannedQuantity.value);
     form.elements.plannedQuantity.setCustomValidity(Number.isFinite(quantity)&&quantity>0?'':'Enter a quantity greater than zero.');
+    if(globalThis.kitchenValidation && !globalThis.kitchenValidation.validate(form))return;
     if(!form.reportValidity())return;
     const body={name:form.elements.name.value,plannedQuantity:quantity,unit:globalThis.kitchenUnits.value(form.elements.unit),categoryId:form.elements.categoryId.value || null,packageSize:form.elements.packageSize.value.trim() || null};
     busy=true;ui.busy(true);sync();message(formMessage,'Saving…');
@@ -132,6 +135,11 @@
   form.elements.plannedQuantity.addEventListener('input',()=>form.elements.plannedQuantity.setCustomValidity(''));
   document.querySelector('#shopping-cancel-edit').addEventListener('click',cancelEdit);
   globalThis.openManualShopping = () => openEdit();
+  document.querySelector('#shopping-form-method').addEventListener('change', event=>{
+    const kind=event.target.value;event.target.value='';if(!kind || busy || editing?._id)return;
+    const seeds=manualDirty ? [globalThis.kitchenValidation.readDraft(form,'plannedQuantity')] : [];
+    manualDirty=false;editing=null;ui.dismiss('shopping-dialog');render();globalThis.kitchenCapture.begin(kind,'shopping',seeds);
+  });
   refresh.addEventListener('click',()=>ui.refreshAll());
   category.addEventListener('change',()=>ui.filterChanged('shopping'));
   ui.register('shopping',load);

@@ -8,12 +8,44 @@
   const review = $('#capture-review');
   const rowsNode = $('#capture-rows');
   const save = $('#capture-save');
+  const task = $('#capture-task');
+  const taskHeading = $('#capture-task-heading');
+  const primarySlot = $('#capture-primary-action');
+  const retry = $('#capture-retry');
+  let phase = 'idle', retryableError = false;
+  function syncState() {
+    dialog.dataset.phase=phase;
+    retry.hidden=method==='manual' || ['capturing','processing'].includes(phase) || !(media || lastBarcode || retryableError);
+    retry.disabled=saving;
+    save.hidden=review.hidden || (phase!=='review' && (phase!=='error' || controls.childElementCount>0 || primarySlot.childElementCount>0));
+    primarySlot.hidden=!primarySlot.childElementCount || !save.hidden;
+    task.hidden=method==='manual' && !source.childElementCount && !controls.childElementCount;
+    $('#capture-no-barcode').hidden=method!=='barcode' || !review.hidden || ['capturing','processing'].includes(phase);
+    $('#capture-manual').hidden=method==='manual';
+  }
+  function setPhase(next) { phase=next; syncState(); }
+  function primaryAction(text, action) {
+    const el=button(text,action);el.className='button primary';primarySlot.replaceChildren(el);syncState();return el;
+  }
+  function updateRequiredSummary() {
+    let missing=0;
+    for(const row of rows) {
+      if(!row.issues)continue;
+      const count=Object.values(row.inputs).filter(input=>input.getAttribute('aria-invalid')==='true').length;
+      missing+=count;
+      row.issues.textContent=count ? count+' required '+(count===1?'detail':'details')+' missing' : '';
+      row.issues.hidden=!count;
+    }
+    const summary=$('#capture-required-summary');
+    summary.hidden=!missing;
+    summary.textContent=missing ? 'Some required details were not identified. Complete the highlighted fields before saving.' : '';
+  }
   let destination = 'kitchen', edited = false;
   const destinationName = () => destination === 'shopping' ? 'Shopping List' : 'My Kitchen';
   let session = 0, method, stream, recorder, timer, scanTimer, request, media, objectUrl, rows = [], saving = false, lastBarcode = null, matchReview = null;
   const node = (tag,text,className) => { const el=document.createElement(tag); if (text !== undefined) el.textContent=text; if(className) el.className=className; return el; };
   const button = (text,action) => { const el=node('button',text,'button secondary'); el.type='button'; el.addEventListener('click',action); return el; };
-  const message = (text,error=false) => { status.textContent=text; status.className='form-message'+(error?' error':''); };
+  const message = (text,error=false) => { status.textContent=text; status.className='form-message capture-status'+(error?' error':''); if(error){retryableError=true;phase='error';} syncState(); };
   function stopDevices() {
     clearTimeout(timer); clearTimeout(scanTimer);
     if (recorder && recorder.state !== 'inactive') recorder.stop();
@@ -25,10 +57,12 @@
     if (!keepDrafts) { matchReview?.dispose(); matchReview=null; rows=[]; edited=false; }
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl=null; media=null; lastBarcode=null;
-    dialog.classList.toggle('capture-reviewing', keepDrafts && rows.length > 0); controls.before(source);
+    dialog.classList.toggle('capture-reviewing', keepDrafts && rows.length > 0); task.append(controls,source);
+    primarySlot.replaceChildren();retryableError=false;phase='idle';
     $('#capture-retry').textContent='Retry capture';
     review.hidden=!keepDrafts || !rows.length; source.replaceChildren(); controls.replaceChildren();
     if (!keepDrafts) rowsNode.replaceChildren();
+    updateRequiredSummary();syncState();
   }
   function cancel(force = false) {
     if (saving) return false;
@@ -39,6 +73,7 @@
     saving=value; ui.busy(value);
     for (const el of dialog.querySelectorAll('button,input,select')) el.disabled=value;
     save.textContent=value ? 'Saving…' : 'Confirm and save to ' + destinationName();
+    syncState();
   }
   function showBlob(blob,kind) {
     if(objectUrl) URL.revokeObjectURL(objectUrl);
@@ -57,7 +92,7 @@
   }
   function friendly(error,device) {
     if(error.name==='NotAllowedError' || error.name==='SecurityError') return device+' permission was denied. Allow access in your browser’s site settings and retry, or use manual entry.';
-    if(error.name==='NotFoundError') return 'No '+device.toLowerCase()+' was found. Use another device or manual entry.';
+    if(error.name==='NotFoundError') return 'No '+(device||'Device').toLowerCase()+' was found. Use another device or manual entry.';
     if(error.name==='NotReadableError') return device+' is busy or unavailable. Close other apps using it, then retry.';
     if(error instanceof TypeError || error instanceof SyntaxError) return 'The capture could not be completed. Check your connection, retry, or use manual entry.';
     return error.message || 'Capture failed. Retry or use manual entry.';
@@ -68,31 +103,44 @@
     $('#capture-destination').textContent='Adding to ' + destinationName() + (destination==='shopping' ? ' · planned purchase' : '');
     save.textContent='Confirm and save to ' + destinationName();
     $('#capture-heading').textContent=kind==='barcode'?'Scan barcode':kind==='photo'?'Add from photo':kind==='voice'?'Add by voice':'Add manually';
+    taskHeading.textContent=kind==='barcode'?'Scan a barcode':kind==='photo'?'Choose a photo':kind==='voice'?'Record your groceries':'Item details';
     if(kind==='barcode') {
-      controls.append(node('p','Point the rear camera at a food barcode. QR codes are unsupported. Nothing is saved until you confirm.','form-hint'),button('Start camera',startBarcode),button('No barcode available',()=>message('No barcode available? Loose produce may not have one. Switch to Photo or Voice, or enter it manually.')));
-      const form=node('form'), label=node('label','Or enter the barcode number');
+      const camera=node('div',undefined,'camera-entry');
+      camera.append(node('p','Point the rear camera at a food barcode. QR codes are unsupported. Nothing is saved until you confirm.','form-hint'));
+      const start=button('Start camera',startBarcode);start.className='button primary';camera.append(start);controls.append(camera);
+      const form=node('form',undefined,'barcode-entry'), heading=node('h4','Enter barcode number instead'),label=node('label','Barcode number');
       const input=node('input'); input.id='capture-barcode'; input.inputMode='numeric'; input.pattern='[0-9]{8,14}'; input.required=true; label.htmlFor=input.id;
       const find=button('Look up barcode',()=>{}); find.type='submit';
-      form.append(label,input,find); form.addEventListener('submit',event=>{event.preventDefault(); if(form.reportValidity()) lookup(input.value);}); controls.append(form);
+      form.append(heading,label,input,find);
+      const choosePath=manual=>{start.className='button '+(manual?'secondary':'primary');find.className='button '+(manual?'primary':'secondary');};
+      form.addEventListener('focusin',()=>choosePath(true));start.addEventListener('focus',()=>choosePath(false));
+      form.addEventListener('submit',event=>{event.preventDefault(); if(form.reportValidity()) lookup(input.value);});controls.append(form);
     } else if(kind==='photo') {
-      controls.append(node('p','Take or upload a grocery photo. You can view it before sending it to Gemini for draft suggestions.','form-hint'));
+      controls.append(node('p','Take or upload a grocery photo. Check it before identifying items.','form-hint'));
+      const choices=node('div',undefined,'photo-choices');
       for(const [label,capture] of [['Take a photo',true],['Upload a photo',false]]) {
         const input=node('input'); input.type='file'; input.accept='image/jpeg,image/png,image/webp'; if(capture) input.setAttribute('capture','environment');
-        input.id=capture?'capture-take-photo':'capture-upload-photo'; input.setAttribute('aria-label',label); const field=node('div',undefined,'field');
-        const title=node('label',label); title.htmlFor=input.id; field.append(title,input); controls.append(field);
+        input.id=capture?'capture-take-photo':'capture-upload-photo'; input.className='file-choice-input'; input.setAttribute('aria-label',label);
+        const field=node('div',undefined,'file-choice');
+        const title=node('label',label);title.htmlFor=input.id;field.append(input,title);choices.append(field);
         input.addEventListener('change',()=>{ if(input.files?.[0]) preparePhoto(input.files[0]); });
       }
+      controls.append(choices,node('p','JPEG, PNG or WebP · up to 20 MB','input-hint'));
     } else if(kind==='voice') {
-      controls.append(node('p','Record up to 30 seconds. For example: “1 bag containing 8 mandarins, and 2 cartons of oat milk.” Listen before sending it to Gemini.','form-hint'),button('Start recording',startVoice));
+      const start=button('Start recording',startVoice);start.className='button primary';
+      controls.append(node('p','Record up to 30 seconds. For example: “1 bag containing 8 mandarins, and 2 cartons of oat milk.” Listen before identifying items.','form-hint'),start);
     }
+    setPhase(kind==='manual'?'review':'idle');
   }
-  function begin(kind, target = ui.view().selected) {
+
+  async function begin(kind, target = ui.view().selected, seeds = []) {
     destination=target;
-    setup(kind);
+    setup(kind);edited=seeds.length>0;
     ui.open('capture-dialog',{onCancel:()=>cancel(),busy:()=>saving,fallback:'#floating-add'});
+    if(seeds.length){const id=session;await showDrafts(seeds,'',false);if(id!==session || !dialog.open)return;edited=true;setup(kind,true);}
   }
   async function preparePhoto(file) {
-    const id=++session; request?.abort(); message('Preparing photo…');
+    const id=++session; request?.abort();request=null;setPhase('processing'); message('Preparing photo…');
     try {
       if(file.size > 20*1024*1024 || !['image/jpeg','image/png','image/webp'].includes(file.type)) throw Error('Choose a JPEG, PNG or WebP photo under 20 MB.');
       const image=await createImageBitmap(file);
@@ -102,15 +150,14 @@
       const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.85));
       if(id!==session) return;
       if(!blob || blob.size>3*1024*1024) throw Error('This photo is too large. Try a smaller photo.');
-      media=blob; showBlob(blob,'photo'); message('Photo ready. Check it, then propose items.');
-      controls.replaceChildren(button('Propose items from photo',extract));
+      media=blob; showBlob(blob,'photo');controls.replaceChildren();primaryAction('Identify items',extract);setPhase('ready');message('Photo ready. Check it, then identify items.');
     } catch(error) { if(id===session) message(friendly(error,'Camera'),true); }
   }
   async function extract() {
     if(!media || request) return;
-    const id=session; request=new AbortController();
-    for(const el of controls.querySelectorAll('button,input')) el.disabled=true;
-    message('Asking Gemini for editable drafts…');
+    const id=session; request=new AbortController();setPhase('processing');
+    for(const el of [...controls.querySelectorAll('button,input'),...primarySlot.querySelectorAll('button')]) el.disabled=true;
+    message('Identifying items…');
     try {
       const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(media);});
       if(id!==session) return;
@@ -119,11 +166,11 @@
       if(!result.items?.length) throw Error('No groceries were identified. Retry with a clearer capture or use manual entry.');
       await showDrafts(result.items,result.transcript);
     } catch(error) { if(id===session && error.name!=='AbortError') message(friendly(error),true); }
-    finally { if(id===session) {request=null;for(const el of controls.querySelectorAll('button,input')) el.disabled=false;} }
+    finally { if(id===session) {request=null;for(const el of [...controls.querySelectorAll('button,input'),...primarySlot.querySelectorAll('button')]) el.disabled=false;syncState();} }
   }
   async function startVoice() {
     if(!navigator.mediaDevices?.getUserMedia || !globalThis.MediaRecorder) { message('Recording is unavailable in this browser. Use HTTPS, try another browser, or use manual entry.',true); return; }
-    const id=++session; stopDevices(); message('Waiting for microphone permission…');
+    const id=++session; stopDevices();setPhase('capturing'); message('Waiting for microphone permission…');
     const start=controls.querySelector('button'); start.disabled=true;
     try {
       const acquired=await navigator.mediaDevices.getUserMedia({audio:true});
@@ -140,16 +187,16 @@
         if(id!==session)return;
         recorder=null;stream=null;
         const blob=new Blob(chunks,{type:type.split(';')[0]});
-        if(!blob.size || blob.size>3*1024*1024){setup('voice');message('Recording was empty or too large. Try a shorter description.',true);return;}
-        media=blob;showBlob(blob,'voice');controls.replaceChildren(button('Propose items from recording',extract));message('Recording ready. Listen, then propose items.');
+        if(!blob.size || blob.size>3*1024*1024){setup('voice',true);message('Recording was empty or too large. Try a shorter description.',true);return;}
+        media=blob;showBlob(blob,'voice');controls.replaceChildren();primaryAction('Identify items',extract);setPhase('ready');message('Recording ready. Listen, then identify items.');
       };
       active.start(500); timer=setTimeout(()=>{if(active.state==='recording')active.stop();},30000);
-      controls.replaceChildren(button('Stop recording',()=>{if(active.state==='recording')active.stop();}));message('Recording… stops after 30 seconds.');
+      const stop=button('Stop recording',()=>{if(active.state==='recording')active.stop();});stop.className='button primary';controls.replaceChildren(stop);message('Recording… stops after 30 seconds.');
     } catch(error){if(id===session){stopDevices();start.disabled=false;message(friendly(error,'Microphone'),true);}}
   }
   async function startBarcode() {
     if(!navigator.mediaDevices?.getUserMedia){message('Camera access requires HTTPS and a supported browser. Enter a barcode number or use manual entry.',true);return;}
-    const id=++session; request?.abort();request=null;stopDevices();message('Waiting for camera permission…');
+    const id=++session; request?.abort();request=null;stopDevices();setPhase('capturing');message('Waiting for camera permission…');
     const start=controls.querySelector('button'); start.disabled=true;
     try {
       const acquired=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
@@ -182,7 +229,7 @@
     code=String(code).trim();lastBarcode=code;
     const input=$('#capture-barcode');if(input)input.value=code;
     $('#capture-retry').textContent='Retry lookup';
-    stopDevices(); const id=session;request=new AbortController();message('Looking up '+code+'…');
+    stopDevices(); const id=session;request=new AbortController();setPhase('processing');message('Looking up '+code+'…');
 
     source.replaceChildren(node('p','Barcode: '+code,'input-hint'));
     try {
@@ -212,7 +259,7 @@
   }
   function reference(row,key,label,api,hint) {
     const wrap=node('div',undefined,'field'), title=node('label',label),select=node('select');select.id='draft-'+row.key+'-'+key;title.htmlFor=select.id;
-    api.set(select,'');
+    api.set(select,row.draft[key]||'');
     const matched=globalThis.captureDrafts.matchReference(api.values(),hint);
     if(matched)select.value=matched._id;
     row.draft[key]=select.value;row.inputs[key]=select;select.addEventListener('change',()=>row.draft[key]=select.value);
@@ -225,18 +272,19 @@
     }
     return wrap;
   }
-  async function showDrafts(items,transcript='') {
+  async function showDrafts(items,transcript='',highlightRequired=method!=='manual') {
     const id=session;stopDevices();message('Preparing review…');
     // Re-fetch before matching: a capture can outlast initial loading or a
     // location can be added on another device. No reference is ever created.
     await Promise.allSettled([globalThis.categoryUI.refresh(),globalThis.storageUI.refresh()]);
     if(id!==session)return;
-    controls.replaceChildren();review.hidden=false;dialog.classList.add('capture-reviewing');
-    if(method!=='photo') {
+    controls.replaceChildren();primarySlot.replaceChildren();review.hidden=false;dialog.classList.add('capture-reviewing');
+    taskHeading.textContent=method==='photo'?'Your photo':method==='manual'?'Item details':'Capture details';
+    if(method!=='photo' && method!=='manual') {
       const details=node('details',undefined,'capture-source-details');
       details.append(node('summary',method==='barcode'?'Product & lookup details':'Recording & captured wording'),...source.childNodes);
       if(transcript)details.append(node('p',transcript,'capture-wording'));
-      source.replaceChildren(details);review.after(source);
+      source.replaceChildren(details);
     }
     const newRows=items.map(draft=>({key:crypto.randomUUID(),draft,inputs:{},submitted:null}));
     rows.push(...newRows);
@@ -244,10 +292,11 @@
     for(const [index,row] of newRows.entries()) {
       const el=node('li',undefined,'bulk-review-row capture-row');row.el=el;
       const header=node('div',undefined,'capture-row-header');
-      const remove=button('Remove item',()=>{if(saving)return;edited=true;rows=rows.filter(r=>r!==row);el.remove();save.disabled=!rows.length;if(!rows.length)message('All drafts removed. Retry, use manual entry, or cancel.');});
+      const remove=button('Remove item',()=>{if(saving)return;edited=true;rows=rows.filter(r=>r!==row);el.remove();save.disabled=!rows.length;updateRequiredSummary();syncState();if(!rows.length)message('All drafts removed. Retry, use manual entry, or cancel.');});
       header.append(node('h3','Item '+(rows.length-newRows.length+index+1)),remove);el.append(header);
-      const uncertain=[...new Set([...(row.draft.uncertainFields||[]),...['name','quantity','unit'].filter(key=>row.draft[key]==null || row.draft[key]==='')])].map(key=>labels[key]).filter(Boolean);
-      if(uncertain.length)el.append(node('p','Check: '+uncertain.join(', ')+'.','input-hint capture-uncertainty'));
+      row.issues=node('p','', 'draft-issues');row.issues.hidden=true;el.append(row.issues);
+      const uncertain=[...new Set((row.draft.uncertainFields||[]).filter(key=>!['name','quantity','unit'].includes(key)))].map(key=>labels[key]).filter(Boolean);
+      if(uncertain.length)el.append(node('p','Check optional details: '+uncertain.join(', ')+'.','input-hint capture-uncertainty'));
       el.append(field(row,'name','Item name','text',100));
       const amount=node('div',undefined,'field-row');amount.append(field(row,'quantity',destination==='shopping'?'Planned quantity':'Quantity','number'),field(row,'unit','Unit','text',40));el.append(amount);
       const locationDate=node('div',undefined,'field-row');
@@ -258,23 +307,22 @@
       el.append(more);
       if(row.draft.sourceText && !transcript){const wording=node('details',undefined,'capture-wording-details');wording.append(node('summary','Captured wording'),node('p',row.draft.sourceText,'capture-wording'));el.append(wording);}
       row.feedback=node('p',undefined,'form-message');row.feedback.setAttribute('role','status');el.append(row.feedback);rowsNode.append(el);
+      for(const key of ['name','quantity','unit'])globalThis.kitchenValidation.bind(row.inputs[key],key,{initial:highlightRequired});
     }
     if(matchReview)matchReview.add(newRows);
     else matchReview=globalThis.createCaptureMatchReview(rows,{isBusy:()=>saving,destination});
-    save.disabled=false;message('Review items before saving.');
+    save.disabled=false;setPhase('review');updateRequiredSummary();message('');
     if(newRows[0]) { newRows[0].inputs.name.focus({preventScroll:true}); newRows[0].el.scrollIntoView({block:'start'}); }
   }
   review.addEventListener('submit',async event=>{
     event.preventDefault();if(saving || !rows.length)return;
     for(const row of rows){
-      row.inputs.name.setCustomValidity(row.inputs.name.value.trim()?'':'Enter an item name.');
-      row.inputs.quantity.setCustomValidity(Number(row.inputs.quantity.value)>0 && Number.isFinite(Number(row.inputs.quantity.value))?'':'Enter a quantity greater than zero.');
-      row.inputs.unit.setCustomValidity(row.inputs.unit.value.trim()?'':'Enter a unit.');
       const count=row.inputs.contentsCount.value;
       row.inputs.contentsCount.setCustomValidity(!count || (Number.isSafeInteger(Number(count)) && Number(count)>0)?'':'Enter a whole contents count greater than zero, or leave blank.');
       row.inputs.packageSize.setCustomValidity((globalThis.captureDrafts.packageLabel(row.inputs.packageSize.value,count)||'').length<=60?'':'Keep the package size and contents label under 60 characters.');
     }
-    if(!review.checkValidity()){for(const detail of review.querySelectorAll('details'))if([...detail.querySelectorAll('input,select')].some(input=>!input.validity.valid))detail.open=true;review.reportValidity();return;}
+    if(!globalThis.kitchenValidation.validate(review))return;
+    if(!review.checkValidity()){for(const detail of review.querySelectorAll('details'))if([...detail.querySelectorAll('input,select')].some(input=>!input.validity.valid))detail.open=true;globalThis.kitchenValidation.focusFirst(review);return;}
     if(!matchReview?.validate())return;
     lockSave(true);message('Saving confirmed items…');let successes=0;
     try {
@@ -302,10 +350,12 @@
     }
   });
   globalThis.kitchenCapture={begin};
+  review.addEventListener('kitchen:validationchange',updateRequiredSummary);
   review.addEventListener('input',()=>{edited=true;});
   review.addEventListener('change',()=>{edited=true;});
   review.addEventListener('click',event=>{if(event.target.closest('.capture-match button'))edited=true;});
   $('#capture-cancel').addEventListener('click',()=>cancel());
+  $('#capture-no-barcode').addEventListener('click',()=>message('No barcode available? Loose produce may not have one. Switch to Photo or Voice, or enter it manually.'));
   function switchMethod(kind) {
     if(saving)return;
     if(rows.some(row=>row.submitted)){message('Retry the uncertain save before switching methods, or cancel and check '+destinationName()+'.',true);return;}
