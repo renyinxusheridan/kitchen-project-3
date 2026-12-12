@@ -6,7 +6,7 @@
     if((food.totals||[]).length>3)amounts.push('more unit groups');
     return [food.categoryName,...amounts,food.storageName,food.expiryDate?'earliest expiry '+food.expiryDate.slice(0,10):'no expiry'].filter(Boolean).join(' · ');
   }
-  globalThis.createCaptureMatchReview = function(rows,{isBusy=()=>false}={}) {
+  globalThis.createCaptureMatchReview = function(rows,{isBusy=()=>false,destination='kitchen'}={}) {
     let disposed=false;
     const requests=new Set(),controllers=new Map();
     async function query(names){
@@ -42,7 +42,7 @@
         if(disposed || !row.el.isConnected)return;
         box.replaceChildren();
         if(c.mode==='selected'){
-          box.append(make('p','Adding a batch to “'+c.target.name+'”','capture-match-summary'),make('p','Existing name and category stay unchanged.','input-hint'));
+          box.append(make('p',(destination==='shopping'?'Planning a purchase for “':'Adding a batch to “')+c.target.name+'”','capture-match-summary'),make('p','Existing name and category stay unchanged.','input-hint'));
           if(globalThis.captureDrafts.aliasChoiceAllowed(c.data?.aliasPolicy,c.target._id)){
             const label=make('label',undefined,'capture-alias');const check=make('input');check.type='checkbox';check.checked=c.remember;
             check.addEventListener('change',()=>{c.remember=check.checked;});label.append(check,make('span','Remember this alternative name as a suggestion'));box.append(label);
@@ -92,13 +92,16 @@
       try{const data=await query([c.row.inputs.name.value]);apply(c,data.matches[0],data.inventory,version);}
       catch(error){if(!disposed && c.version===version){c.failed=true;c.render();}}
     }
-    for(const row of rows)bind(row);
-    const versions=rows.map(row=>controllers.get(row).version);
-    const ready=query(rows.map(row=>row.inputs.name.value)).then(data=>{rows.forEach((row,index)=>apply(controllers.get(row),data.matches[index],data.inventory,versions[index]));}).catch(()=>{
-      for(const row of rows){const c=controllers.get(row);if(!disposed && c.version===versions[rows.indexOf(row)]){c.failed=true;c.render();}}
-    });
+    function add(newRows) {
+      for(const row of newRows)bind(row);
+      const versions=newRows.map(row=>controllers.get(row).version);
+      return query(newRows.map(row=>row.inputs.name.value)).then(data=>{newRows.forEach((row,index)=>apply(controllers.get(row),data.matches[index],data.inventory,versions[index]));}).catch(()=>{
+        for(const row of newRows){const c=controllers.get(row);if(!disposed && c.version===versions[newRows.indexOf(row)]){c.failed=true;c.render();}}
+      });
+    }
+    const ready=add(rows);
     return {
-      ready,
+      ready, add,
       validate(){
         for(const c of controllers.values())if(c.row.el.isConnected && !c.row.submitted && !['selected','separate','new'].includes(c.mode)){
           c.row.feedback.textContent='Choose Use existing item or Keep as new item before saving.';c.row.feedback.className='form-message error';c.box.querySelector('select,button')?.focus();return false;

@@ -5,7 +5,7 @@ const {normalizeName,conservativeName,resolveMatch,rememberAlias}=require('./mat
 const {populateInventory,purchasedBatch,appendStockBatch}=require('./stock');
 const {validateIngredient}=require('./ingredient-validation');
 const {touchStorage,validId}=require('./storage');
-const {touchCategory,fail}=require('./categories');
+const {touchCategory,categoryIdOf,fail}=require('./categories');
 const {aliasChoiceAllowed}=require('./public/capture-drafts');
 
 // These broad food/category names are useful suggestions, never aliases for one
@@ -43,6 +43,7 @@ async function reviewCaptureMatches(names) {
   return {inventory:inventory.map(summary),matches:names.map(name=>({name,candidateIds:possibleMatches(name,inventory,aliases).map(food=>String(food._id)),aliasPolicy:aliasPolicy(name,inventory,aliases)}))};
 }
 function validateCapture(body,key) {
+  if(body?.destination!==undefined && !['kitchen','shopping'].includes(body.destination))throw fail(400,'Choose My Kitchen or Shopping List.');
   if(typeof key!=='string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(key))throw fail(400,'Use the original draft save key.');
   if(!['new','selected','separate'].includes(body?.matchMode))throw fail(400,'Choose Use existing item or Keep as new item.');
   if(body.matchMode==='selected' && !validId(body.matchId))throw fail(400,'Choose an existing inventory item.');
@@ -55,14 +56,17 @@ function validateCapture(body,key) {
 }
 async function saveCapturePurchase(body,key) {
   const purchase=validateCapture(body,key);
+  const destination=body.destination || 'kitchen';
   const choice={matchMode:body.matchMode,matchId:body.matchMode==='selected'?String(new ObjectId(body.matchId)):null,rememberAlias:body.rememberAlias===true};
-  const fingerprint=createHash('sha256').update(JSON.stringify({...purchase,...choice})).digest('hex');
+  // Keep existing kitchen receipts compatible. A shopping key cannot be reused
+  // to add stock, including after an uncertain network response.
+  const fingerprint=createHash('sha256').update(JSON.stringify({...purchase,...choice,...(destination==='shopping'?{destination}:{})})).digest('hex');
   return withTransaction(async(database,session)=>{
     await database.collection('_workflow_locks').updateOne({_id:'inventory-matching'},{$inc:{revision:1}},{session,upsert:true});
     const receipts=database.collection('capture_receipts');
     const previous=await receipts.findOne({_id:key},{session});
     if(previous){
-      if(previous.fingerprint!==fingerprint)throw fail(409,'This draft was already saved with another choice. Refresh My Kitchen before adding it again.');
+      if(previous.fingerprint!==fingerprint)throw fail(409,'This draft was already saved with another choice. Check your lists before adding it again.');
       return previous.record;
     }
     const inventory=database.collection('ingredients');
@@ -75,6 +79,26 @@ async function saveCapturePurchase(body,key) {
       if(choice.rememberAlias && !aliasChoiceAllowed(aliasPolicy(purchase.name,all,aliases),target._id))throw fail(409,'This alternative name cannot be remembered safely. Uncheck that option and review again.');
     }else if(choice.matchMode==='new' && possibleMatches(purchase.name,all,aliases).length){
       throw Object.assign(fail(409,'A possible existing item is now available. Choose Use existing item or Keep as new item.'),{code:'CAPTURE_MATCH_REVIEW_REQUIRED'});
+    }
+    if(destination==='shopping'){
+      const shopping=database.collection('shopping_items');
+      if(target){
+        const pending=await shopping.find({status:{$ne:'completed'}},{session}).toArray();
+        if(pending.some(item=>String(item.ingredientId)===String(target._id) ||
+          normalizeName(item.name)===normalizeName(target.name) ||
+          String(resolveMatch(item,all,aliases).ingredient?._id)===String(target._id))){
+          throw fail(409,'This item is already on Shopping List. Close the review and edit its planned quantity there.');
+        }
+      }
+      const categoryId=target?categoryIdOf(target):purchase.categoryId;
+      await touchCategory(database,session,categoryId);
+      const record={_id:new ObjectId(),name:purchase.name,plannedQuantity:purchase.quantity,unit:purchase.unit,
+        packageSize:purchase.packageSize || null,categoryId,pickedUp:false,status:'pending',
+        ...(target?{ingredientId:target._id}:{})};
+      await shopping.insertOne(record,{session});
+      if(choice.rememberAlias)await rememberAlias(database,session,purchase.name,target._id,{suggestOnly:true});
+      await receipts.insertOne({_id:key,fingerprint,record,destination,shoppingItemId:record._id,createdAt:new Date(),source:'capture-review'},{session});
+      return record;
     }
     await touchStorage(database,session,purchase.storageId);
     const batch={...purchasedBatch(purchase),sourceCaptureId:key};

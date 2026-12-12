@@ -69,7 +69,7 @@
     if(busy)return;
     if(!globalThis.categoryUI.available() || !globalThis.storageUI.available()){ui.toast('Refresh categories and locations in Settings before reviewing purchases.',true);return;}
     rows=[];save.textContent='Add picked-up items to My Kitchen';rowsNode.replaceChildren();busy=true;controls();feedback(message,'Loading all picked-up items…');
-    ui.open('bulk-dialog',{onCancel:()=>ui.dismiss('bulk-dialog'),busy:()=>busy,fallback:'#add-shopping'});
+    ui.open('bulk-dialog',{onCancel:()=>ui.dismiss('bulk-dialog'),busy:()=>busy,fallback:'#floating-add'});
     try{
       const data=await globalThis.shoppingUI.request('/review');inventory=data.inventory;
       rows=data.items.map(item=>{

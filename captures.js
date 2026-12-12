@@ -1,5 +1,5 @@
 const express = require('express');
-const { fail } = require('./categories');
+const { fail, populateCategories } = require('./categories');
 const { createBarcodeLookup } = require('./barcode-lookup');
 const { reviewCaptureMatches,saveCapturePurchase } = require('./capture-matching');
 const { populateInventory } = require('./stock');
@@ -65,7 +65,7 @@ function createCaptureRouter({ env = process.env, fetchImpl = globalThis.fetch, 
     try{res.json(await reviewCaptureMatches(req.body?.names));}catch(error){next(error);}
   });
   router.post('/save',async(req,res,next)=>{
-    try{const record=await saveCapturePurchase(req.body,req.get('Idempotency-Key'));res.status(201).json((await populateInventory([record]))[0]);}catch(error){next(error);}
+    try{const record=await saveCapturePurchase(req.body,req.get('Idempotency-Key'));res.status(201).json((await (req.body.destination==='shopping'?populateCategories([record]):populateInventory([record])))[0]);}catch(error){next(error);}
   });
   router.get('/status',(req,res) => res.json({ configured: configured(), model: env.GEMINI_MODEL || null, maxMediaBytes: MAX_MEDIA_BYTES }));
   const lookupBarcode = createBarcodeLookup({fetchImpl,...barcodeOptions});

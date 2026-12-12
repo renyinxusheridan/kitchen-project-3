@@ -13,6 +13,9 @@ const operationMessage = document.querySelector('#operation-message');
 const kitchenUI = globalThis.kitchenUI;
 const categoryFilter = document.querySelector('#category-filter');
 let adding = false;
+let manualDirty = false;
+form.addEventListener('input', () => { manualDirty = true; });
+form.addEventListener('change', () => { manualDirty = true; });
 let saving = false;
 let deleting = false;
 let loading = false;
@@ -47,6 +50,7 @@ function message(node, text, state = '') {
 }
 
 function finishEditing() {
+  manualDirty = false;
   adding = false;
   editing = null; editingBatch = null;
   form.reset();
@@ -86,7 +90,7 @@ function startEditing(ingredient, selectedBatch) {
   message(formMessage, kitchenUI ? '' : 'Editing “' + ingredient.name + '”.');
   message(operationMessage, '');
   renderInventory();
-  kitchenUI?.open('ingredient-dialog', { onCancel: cancelIngredient, busy: () => saving, fallback: '#add-ingredient' });
+  kitchenUI?.open('ingredient-dialog', { onCancel: cancelIngredient, busy: () => saving, fallback: '#floating-add' });
   form.elements.name.focus();
 }
 
@@ -111,7 +115,7 @@ function openIngredientDelete(ingredient, batch) {
   if (heading) heading.textContent = batch ? 'Remove stock batch?' : 'Delete ingredient?';
   ++loadVersion; loading = false;
   list.setAttribute('aria-busy', 'false'); message(operationMessage, ''); renderInventory();
-  kitchenUI?.open('ingredient-delete-dialog', { onCancel: cancelIngredientDelete, busy: () => deleting, fallback: '#add-ingredient' });
+  kitchenUI?.open('ingredient-delete-dialog', { onCancel: cancelIngredientDelete, busy: () => deleting, fallback: '#floating-add' });
   confirmationButton.focus();
 }
 function expiryNode(value) {
@@ -269,7 +273,7 @@ async function openShopping(ingredient) {
   list.setAttribute('aria-busy', 'false');
   message(operationMessage, '');
   renderInventory();
-  kitchenUI?.open('plan-dialog', { onCancel: cancelShoppingPlan, busy: () => action.saving || action.checking, fallback: '#add-ingredient' });
+  kitchenUI?.open('plan-dialog', { onCancel: cancelShoppingPlan, busy: () => action.saving || action.checking, fallback: '#floating-add' });
   try {
     const response = await fetch('/api/shopping-items?ingredientId=' + encodeURIComponent(ingredient._id), { cache: 'no-store' });
     const data = await response.json();
@@ -495,7 +499,8 @@ form.addEventListener('submit', async (event) => {
 });
 
 function cancelIngredient() {
-  if (saving) return;
+  if (saving) return false;
+  if (manualDirty && !confirm('Discard your ingredient changes? Cancel to keep editing.')) return false;
   finishEditing();
   message(formMessage, 'Edit cancelled.');
   if (kitchenUI) kitchenUI.dismiss('ingredient-dialog');
@@ -521,7 +526,7 @@ refreshButton.addEventListener('click', () => {
   if (!saving && !deleting && !editing && !pendingDelete && !shoppingAction && !adding) return kitchenUI ? kitchenUI.refreshAll() : loadIngredients();
 });
 kitchenUI?.register('inventory', loadIngredients);
-document.querySelector('#add-ingredient')?.addEventListener('click', () => {
+function openManualIngredient() {
   if (saving || deleting || editing || pendingDelete || shoppingAction || adding) return;
   finishEditing();
   adding = true;
@@ -529,10 +534,11 @@ document.querySelector('#add-ingredient')?.addEventListener('click', () => {
   globalThis.storageUI?.set(storageField, globalThis.storageUI.preferred());
   cancelEditButton.hidden = false;
   message(formMessage, '');
-  kitchenUI.open('ingredient-dialog', { onCancel: cancelIngredient, busy: () => saving, fallback: '#add-ingredient' });
+  kitchenUI.open('ingredient-dialog', { onCancel: cancelIngredient, busy: () => saving, fallback: '#floating-add' });
   syncControls();
   form.elements.name.focus();
-});
+}
+globalThis.openManualIngredient = openManualIngredient;
 loadIngredients();
 categoryFilter?.addEventListener('change', () => kitchenUI ? kitchenUI.filterChanged('kitchen') : loadIngredients());
 if (globalThis.window && globalThis.kitchenExpiry) {

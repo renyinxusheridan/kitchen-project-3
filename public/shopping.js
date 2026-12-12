@@ -7,10 +7,12 @@
   const list = document.querySelector('#shopping-list');
   const listMessage = document.querySelector('#shopping-list-message');
   const category = document.querySelector('#shopping-category-filter');
-  const add = document.querySelector('#add-shopping');
   const refresh = document.querySelector('#shopping-refresh');
   const transfer = document.querySelector('#transfer-picked');
   const endpoint = '/api/shopping-items';
+  let manualDirty = false;
+  form.addEventListener('input',()=>{manualDirty=true;});
+  form.addEventListener('change',()=>{manualDirty=true;});
   let items = [], buttons = [], editing = null, removing = null, busy = false, loading = false, version = 0, pickedUpCount = 0;
   const node = (tag, className, text) => { const result=document.createElement(tag);if(className)result.className=className;if(text!==undefined)result.textContent=text;return result; };
   function message(target,text,error=false) { target.textContent=text;target.className='form-message '+(error?'error':'success'); }
@@ -25,7 +27,6 @@
     for(const control of form.elements)control.disabled=busy || !!control.closest('.custom-unit-field')?.hidden;
     category.disabled=busy || !!editing || !!removing;
     refresh.disabled=busy || loading || !!editing || !!removing;
-    add.disabled=busy || !!editing || !!removing;
     transfer.disabled=busy || pickedUpCount===0;
     transfer.textContent='To My Kitchen ('+pickedUpCount+')';
     transfer.title='Add all picked-up items to My Kitchen';
@@ -82,11 +83,11 @@
     }catch(error){ui.toast(error.message,true);render();}
     finally{busy=false;sync();document.querySelector('#picked-'+item._id)?.focus();}
   }
-  function cancelEdit(){if(busy)return;editing=null;ui.dismiss('shopping-dialog');render();}
+  function cancelEdit(){if(busy)return false;if(manualDirty && !confirm('Discard your shopping changes? Cancel to keep editing.'))return false;manualDirty=false;editing=null;ui.dismiss('shopping-dialog');render();}
   function openEdit(item,quantityOnly=false) {
     if(busy || editing || removing)return;
     ++version;loading=false;editing=item || {};
-    form.reset();
+    form.reset();manualDirty=false;
     form.elements.name.value=item?.name || '';
     form.elements.plannedQuantity.value=item?.plannedQuantity || 1;
     form.elements.packageSize.value=item?.packageSize || '';
@@ -96,7 +97,7 @@
     save.textContent=item?'Save changes':'Add shopping item';
     document.querySelector('#shopping-cancel-edit').hidden=false;
     message(formMessage,'');sync();
-    ui.open('shopping-dialog',{onCancel:cancelEdit,busy:()=>busy,fallback:'#add-shopping'});
+    ui.open('shopping-dialog',{onCancel:cancelEdit,busy:()=>busy,fallback:'#floating-add'});
     (quantityOnly?form.elements.plannedQuantity:form.elements.name).focus();
   }
   function openRemove(item) {
@@ -114,7 +115,7 @@
     const cancel=action('Cancel',()=>{if(busy)return;removing=null;ui.dismiss('shopping-delete-dialog');render();});
     const actions=node('div','category-inline-actions');actions.append(confirm,cancel);content.append(actions);
     ui.content('shopping-delete-content',content);sync();confirm.disabled=cancel.disabled=false;
-    ui.open('shopping-delete-dialog',{onCancel:()=>{if(!busy){removing=null;render();}},busy:()=>busy,fallback:'#add-shopping'});confirm.focus();
+    ui.open('shopping-delete-dialog',{onCancel:()=>{if(!busy){removing=null;render();}},busy:()=>busy,fallback:'#floating-add'});confirm.focus();
   }
   form.addEventListener('submit',async event=>{
     event.preventDefault();if(busy)return;
@@ -130,7 +131,7 @@
   });
   form.elements.plannedQuantity.addEventListener('input',()=>form.elements.plannedQuantity.setCustomValidity(''));
   document.querySelector('#shopping-cancel-edit').addEventListener('click',cancelEdit);
-  add.addEventListener('click',()=>openEdit());
+  globalThis.openManualShopping = () => openEdit();
   refresh.addEventListener('click',()=>ui.refreshAll());
   category.addEventListener('change',()=>ui.filterChanged('shopping'));
   ui.register('shopping',load);

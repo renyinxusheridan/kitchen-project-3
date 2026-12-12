@@ -25,7 +25,7 @@
   function requestClose() {
     if (!current || current.busy()) return;
     const { dialog, onCancel } = current;
-    onCancel();
+    if (onCancel() === false) return;
     dismiss(dialog.id);
   }
 
@@ -82,6 +82,7 @@
   const compare = document.querySelector('#compare-button');
   function showView() {
     closeMenus();
+    globalThis.kitchenAdd?.close();
     document.querySelector('.workspace').classList.toggle('comparing', comparing);
     document.querySelector('.app-header').classList.toggle('in-compare', comparing);
     for (const name of ['kitchen', 'shopping']) {
@@ -90,6 +91,7 @@
     }
     compare.textContent = comparing ? 'Exit Compare' : 'Compare';
     compare.setAttribute('aria-pressed', String(comparing));
+    document.dispatchEvent(new CustomEvent('kitchen:viewchange'));
   }
   tabs.forEach((tab, index) => {
     tab.addEventListener('click', () => {
@@ -114,6 +116,7 @@
   showView();
 
   globalThis.kitchenUI = {
+    view: () => ({ selected, comparing }),
     filterChanged(name) {
       if (comparing) {
         compareCategory = filterFor(name).value;
@@ -140,6 +143,7 @@
     open(id, { onCancel, busy = () => false, fallback }) {
       if (current) return;
       closeMenus();
+      globalThis.kitchenAdd?.close();
       const dialog = document.getElementById(id);
       current = { dialog, onCancel, busy, fallback, opener: document.activeElement };
       dialog.showModal();
@@ -150,6 +154,7 @@
     busy(value) {
       // Retain the interaction lock while both lists refresh after a successful save.
       document.querySelector('main').inert = value;
+      document.querySelector('#floating-add-container').inert = value;
       locked = value;
       for (const button of document.querySelectorAll('[data-close]')) button.disabled = value;
       if (!value && !current) restoreFocus();

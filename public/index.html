@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#edf3ed">
+  <meta name="theme-color" content="#F5F1E7">
   <meta name="description" content="Your kitchen and shopping list, together. Plan groceries and record purchases in one place.">
   <title>Kitchen · Inventory & shopping</title>
   <link rel="stylesheet" href="/styles.css">
@@ -19,6 +19,7 @@
   <script src="/capture-drafts.js" defer></script>
   <script src="/capture-matches-ui.js" defer></script>
   <script src="/capture-ui.js" defer></script>
+  <script src="/add-menu.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#ingredient-list">Skip to My Kitchen</a>
@@ -41,17 +42,8 @@
         <h2 id="inventory-heading">My Kitchen <span id="ingredient-count" class="count" aria-label="Ingredient count">—</span></h2>
         <div class="panel-actions">
           <button id="refresh-button" class="button icon-button" type="button" aria-label="Refresh both lists" title="Refresh both lists">↻</button>
-          <button id="add-ingredient" class="button add-button" type="button" aria-label="Add ingredient"><span aria-hidden="true">+</span> Add</button>
         </div>
       </header>
-      <div class="capture-options" aria-label="Experimental input options">
-        <span class="input-hint">Input prototypes · Add = manual entry</span>
-        <div class="capture-actions">
-          <button class="button secondary" type="button" data-capture="barcode">Scan barcode</button>
-          <button class="button secondary" type="button" data-capture="photo">Add from photo</button>
-          <button class="button secondary" type="button" data-capture="voice">Add by voice</button>
-        </div>
-      </div>
       <div class="category-filter"><select id="category-filter" data-category-filter aria-label="Filter My Kitchen by category"><option value="">All categories</option><option value="null">Uncategorized</option></select></div>
       <div id="ingredient-list" class="list-scroll" tabindex="0" role="region" aria-label="My Kitchen items" aria-busy="true">
         <p id="list-message" class="list-message" role="status" aria-live="polite">Loading your ingredients…</p>
@@ -63,7 +55,6 @@
         <h2 id="shopping-heading">Shopping List <span id="shopping-count" class="count" aria-label="Shopping item count">—</span></h2>
         <div class="panel-actions">
           <button id="shopping-refresh" class="button icon-button" type="button" aria-label="Refresh both lists" title="Refresh both lists">↻</button>
-          <button id="add-shopping" class="button add-button" type="button" aria-label="Add shopping item"><span aria-hidden="true">+</span> Add</button>
         </div>
       </header>
       <div class="category-filter shopping-filter-bar"><select id="shopping-category-filter" data-category-filter aria-label="Filter Shopping List by category"><option value="">All categories</option><option value="null">Uncategorized</option></select><button id="transfer-picked" class="button bulk-action" type="button" disabled>To My Kitchen (0)</button></div>
@@ -73,6 +64,16 @@
       </div>
     </section>
   </main>
+  <button id="add-menu-backdrop" class="add-menu-backdrop" type="button" tabindex="-1" aria-label="Close add menu" hidden></button>
+  <div id="floating-add-container" class="floating-add-container">
+    <div id="add-methods" class="add-methods" role="group" aria-label="Choose how to add an item" inert aria-hidden="true">
+      <button class="add-method" type="button" data-add-method="manual" style="--action-order:0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 4 5 5M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16z"/></svg><span>Add manually</span></button>
+      <button class="add-method" type="button" data-add-method="barcode" style="--action-order:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5M7 7v10M10 7v10M14 7v10M17 7v10"/></svg><span>Scan barcode</span></button>
+      <button class="add-method" type="button" data-add-method="photo" style="--action-order:2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6l2-3h4l2 3h4a1 1 0 0 1 1 1v13H3V7a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4"/></svg><span>Add from photo</span></button>
+      <button class="add-method" type="button" data-add-method="voice" style="--action-order:3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg><span>Add by voice</span></button>
+    </div>
+    <button id="floating-add" class="floating-add" type="button" aria-label="Add to My Kitchen" aria-expanded="false" aria-controls="add-methods"><span aria-hidden="true">+</span></button>
+  </div>
   <p id="app-notice" class="app-notice" role="status" aria-live="polite" aria-atomic="true" hidden></p>
   <noscript><p class="noscript-message">Enable JavaScript to view and manage your kitchen.</p></noscript>
   <dialog id="ingredient-dialog" class="sheet" aria-labelledby="add-heading">
@@ -161,6 +162,7 @@
   <dialog id="capture-dialog" class="sheet" aria-labelledby="capture-heading">
     <header class="sheet-header"><h2 id="capture-heading">Review capture</h2><button class="button icon-button" data-close type="button" aria-label="Cancel capture">×</button></header>
     <div class="sheet-content">
+      <p id="capture-destination" class="destination-note">Adding to My Kitchen</p>
       <p id="capture-message" class="form-message" role="status" aria-live="polite"></p>
       <div id="capture-source"></div>
       <div id="capture-controls"></div>
@@ -171,7 +173,9 @@
       </form>
       <div class="capture-actions capture-footer">
         <button id="capture-retry" class="button secondary" type="button">Retry capture</button>
-        <button id="capture-manual" class="button secondary" type="button">Use manual entry</button>
+        <button id="capture-manual" class="button secondary" type="button">Enter manually</button>
+        <label class="capture-switch-label" for="capture-switch">Switch input method</label>
+        <select id="capture-switch"><option value="">Choose another method…</option><option value="barcode">Scan barcode</option><option value="photo">Add from photo</option><option value="voice">Add by voice</option></select>
         <button id="capture-cancel" class="button secondary" type="button">Cancel</button>
       </div>
     </div>

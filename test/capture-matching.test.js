@@ -21,6 +21,39 @@ function seed(){
 }
 const purchase=(name,extra={})=>({name,quantity:2,unit:'bottles',packageSize:'500 mL',storageId:String(legacyLocations.fridge._id),categoryId:null,expiryDate:'2026-12-26',matchMode:'new',...extra});
 
+test('Shopping capture creates an unpicked planned purchase with an explicit inventory link, without changing stock',async()=>{
+ const {coconut}=seed();const before=memory.snapshot().ingredients;const key=randomUUID();
+ const body=purchase('coconut water',{destination:'shopping',matchMode:'selected',matchId:String(coconut._id),rememberAlias:true});
+ const first=await request('/api/captures/save',body,key);assert.equal(first.status,201);
+ assert.equal(first.body.plannedQuantity,2);assert.equal(first.body.pickedUp,false);assert.equal(first.body.ingredientId,String(coconut._id));assert.equal(first.body.categoryId,String(coconut.categoryId));
+ assert.equal(first.body.packageSize,'500 mL');assert.equal(first.body.quantity,undefined);
+ assert.deepEqual(memory.snapshot().ingredients,before);
+ const again=await request('/api/captures/save',body,key);assert.equal(again.body._id,first.body._id);assert.equal(memory.snapshot().shopping_items.length,1);
+ assert.equal(memory.snapshot().ingredient_aliases[0].suggestOnly,true);
+ const duplicate=await request('/api/captures/save',body,randomUUID());assert.equal(duplicate.status,409);assert.match(duplicate.body.error,/already on Shopping List/);
+ assert.equal(memory.snapshot().shopping_items.length,1);assert.deepEqual(memory.snapshot().ingredients,before);
+ const otherDestination=await request('/api/captures/save',{...body,destination:'kitchen'},key);assert.equal(otherDestination.status,409);assert.deepEqual(memory.snapshot().ingredients,before);
+});
+
+test('A new Shopping capture remains planned until the existing picked-up and transfer flow confirms it',async()=>{
+ seed();const before=memory.snapshot().ingredients;
+ const result=await request('/api/captures/save',purchase('Dragonfruit',{destination:'shopping'}),randomUUID());assert.equal(result.status,201);
+ assert.equal(result.body.status,'pending');assert.equal(result.body.ingredientId,undefined);assert.deepEqual(memory.snapshot().ingredients,before);
+ const item=memory.snapshot().shopping_items[0];await memory.db.collection('shopping_items').updateOne({_id:item._id},{$set:{pickedUp:true}});
+ const transfer=await request('/api/shopping-items/transfer',{items:[{shoppingItemId:result.body._id,quantity:2,unit:'bottles',storageId:null,matchMode:'auto'}]});
+ assert.equal(transfer.body.recorded,1);assert.equal(memory.snapshot().ingredients.length,before.length+1);assert.equal(memory.snapshot().shopping_items.length,0);
+});
+
+test('Shopping receipt and alias failures roll back planned items; invalid destination cannot write',async(t)=>{
+ t.mock.method(console,'error',()=>{});
+ for(const collection of ['shopping_items','capture_receipts','ingredient_aliases']){
+  const {coconut}=seed();const before=memory.snapshot().ingredients;const key=randomUUID();const body=purchase('coconut water',{destination:'shopping',matchMode:'selected',matchId:String(coconut._id),rememberAlias:true});
+  memory.failWrite(collection);assert.equal((await request('/api/captures/save',body,key)).status,503);assert.equal((memory.snapshot().shopping_items||[]).length,0);assert.deepEqual(memory.snapshot().ingredients,before);
+  assert.equal((await request('/api/captures/save',body,key)).status,201);assert.equal(memory.snapshot().shopping_items.length,1);
+ }
+ assert.equal((await request('/api/captures/save',purchase('X',{destination:'somewhere'}),randomUUID())).status,400);
+});
+
 test('Coconut qualifier differences and all mushroom varieties are suggestions only; checking is read-only',async()=>{
  const {coconut,shiitake,oyster}=seed();const before=memory.snapshot();
  const response=await request('/api/captures/matches',{names:['coconut water','organic coconut water','mushrooms','dragonfruit']});assert.equal(response.status,200);

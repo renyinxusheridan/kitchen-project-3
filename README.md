@@ -1,10 +1,16 @@
-# Kitchen Project 3 — input prototypes
+# Kitchen Project 3 — kitchen and shopping
 
 Project 3 repository: **https://github.com/renyinxusheridan/kitchen-project-3**
 
 Project 3 website: **https://kitchen-project-3.vercel.app**
 
-Barcode, Photo and Voice are separate experimental inputs for user testing alongside the existing manual **Add** flow. They do not represent a decision to keep every method. The existing Kitchen interface, inventory CRUD, shopping list, Compare and Settings remain available. Input methods appear in My Kitchen; leave Compare to access them.
+My Kitchen and Shopping List share one floating **+** button with four equally visible actions: **Add manually**, **Scan barcode**, **Add from photo** and **Add by voice**. All methods use the view they were opened from. Capture review adds stock in My Kitchen, or an unpicked planned purchase in Shopping List; the existing checkmark and purchase-confirmation flow moves bought items into stock. Compare and Settings remain available. Leave Compare to use the Add menu.
+
+The Project 3 web app uses a warm beige and muted orange theme; Figma documentation is separate. The compact header and full-height list panels use the dynamic viewport, with safe-area space and internal end padding for the floating button. Dialogs follow the visual viewport when a keyboard opens.
+
+The Add menu supports Escape, normal Tab navigation, arrow keys, Home and End, and returns focus to Add on dismissal. Animations use transform/opacity and respect reduced motion. Opening the menu or choosing a capture method does not request device access: camera/recording starts only with its explicit control.
+
+Capture recovery offers Retry, Switch input method and Enter manually. Switching keeps existing draft fields and confirmed matches; new results append for review. Manual recovery edits the same drafts. Replacing reviewed drafts or closing edited drafts asks before discarding. Uncertain saves retain their original payload/key and must be retried before switching, to prevent duplicate writes. No-barcode availability and missing Open Food Facts coverage have distinct explanations.
 
 **Project 2 must remain unchanged:** repository `renyinxusheridan/kitchen-api`, site `kitchen-api-ten.vercel.app`, database `kitchen_app`. Check `pwd` and `git remote -v` before editing or deploying. Project 3 defaults to `kitchen_project3` and refuses `DB_NAME=kitchen_app`. Its connection explicitly selects the database, overriding any database path in the connection URI. Nothing copies or migrates Project 2 data.
 
@@ -69,7 +75,7 @@ Choosing an existing item keeps its ID, user-defined name, category and every ol
 
 Match checking is read-only (`POST /api/captures/matches` with `{ names: [...] }`, up to 30 names). Saving rechecks the current inventory within the existing matching transaction lock. A no-match review that becomes stale, or a selected item that disappears, returns 409 for a fresh choice while keeping the draft. The stock append, optional alias and durable capture receipt commit atomically. Each row's UUID `Idempotency-Key` also protects concurrent clicks and lost-response retries. A saved receipt remains authoritative even after later stock deletion. These routes require MongoDB but do not send names to Gemini or charge an AI request.
 
-Limits: suggestions use conservative words, not semantic translation or spelling correction; use the full inventory picker when needed. Manual Add remains the unchanged baseline. Existing duplicates need a separate deliberate cleanup task. Physical phone checks remain distinct from WebKit viewport tests.
+Limits: suggestions use conservative words, not semantic translation or spelling correction; use the full inventory picker when needed. Manual Add reuses the existing inventory and shopping editors; edited drafts ask before closing. Existing duplicates need a separate deliberate cleanup task. Physical phone checks remain distinct from WebKit viewport tests.
 
 ## Build, test and deploy
 
@@ -100,7 +106,7 @@ Cards retain Add to list and a More actions menu. Stock details expand into indi
 
 ## Shopping checklist and one purchase review
 
-Add unplanned items with Add; edit planned quantities with the quick action; use More actions for full editing/removal. Removing a shopping item never changes inventory. Checking a box means **Picked up**, not recorded stock. It persists through the API and can be unchecked until recording succeeds. Picked-up and recorded cards look different; recorded boxes are checked and disabled.
+Add unplanned items with the floating + menu; edit planned quantities with the quick action; use More actions for full editing/removal. Removing a shopping item never changes inventory. Checking a box means **Picked up**, not recorded stock. It persists through the API and can be unchecked until recording succeeds. Picked-up and recorded cards look different; recorded boxes are checked and disabled.
 
 **To My Kitchen (N)** always counts every picked-up, unrecorded item across all categories, including hidden items. One review sheet includes them all; unpicked items remain on the list. Purchased quantities/units and available package-size details start from the plan and can differ from it. Each row shows a short match summary and optional Details & match controls. Storage for all items can be applied with one action. Expiry always starts blank for a new purchase, including purchases into an existing ingredient. Unassigned storage is valid.
 
@@ -121,7 +127,7 @@ One confirmation saves the review. Each item is an independent MongoDB transacti
 
 ## Settings
 
-Units, Categories and Storage locations are equal green headings in the same scrollable sheet/dialog, with the Settings header and close button visible. Categories and locations use the same inline rename/delete pattern, with feedback beside the relevant record. Drafts in other sections remain intact. Escape cancels a focused inline rename/confirmation before closing the dialog, and focus returns to the appropriate row or Settings trigger.
+Units, Categories and Storage locations are equal muted orange headings in the same scrollable sheet/dialog, with the Settings header and close button visible. Categories and locations use the same inline rename/delete pattern, with feedback beside the relevant record. Drafts in other sections remain intact. Escape cancels a focused inline rename/confirmation before closing the dialog, and focus returns to the appropriate row or Settings trigger.
 
 Units include pieces, bags, packs, bottles, cartons, bunches, g, kg, mL and L, plus reusable custom units. An explicit default wins for new entries, otherwise the last-used unit, otherwise pieces. Legacy units remain available while editing. Removing a unit preference never edits saved stock.
 
@@ -200,3 +206,10 @@ For development verification, an explicit `includeDiagnostics: true` on a captur
 If the browser installer stalls on a development host, `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` can point the Chromium project to an already installed matching test browser; it is optional and has no production effect.
 
 The browser projects are `chromium` and `webkit-iphone`; the latter runs the iPhone review/date regression at 320, 390 and 430 pixels. Playwright is pinned to 1.59.0, verified with the macOS 14 WebKit build. A newer driver failed before page setup against that frozen browser (`PushAPIEnabled`); the pinned runner avoids this tooling mismatch. These automated checks are separate from physical iPhone testing.
+
+
+## UI update verification — December 12, 2026
+
+The changes are local to the Project 3 checkout at `/private/tmp/kitchen-project-3`. Project 2 and deployments are unchanged. See the latest section in `VERIFICATION.md` for local validation and physical iPhone checks.
+
+`npm run test:e2e` now includes the Add-menu journeys in Chromium and iPhone-sized WebKit. For an already installed custom browser build, the runner accepts optional `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` and `PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH` paths. Tests use the memory-only fixture server and mocked extraction/product lookup responses. Chromium voice tests run the real MediaRecorder with a synthetic audio stream; the frozen macOS WebKit runner uses a recorder adapter to avoid its native permission prompt.
