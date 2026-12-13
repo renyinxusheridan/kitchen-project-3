@@ -1,4 +1,5 @@
 const {ObjectId}=require('mongodb');
+const {parsePhoto,writePhoto,shoppingPhoto}=require('./item-photos');
 const {createHash}=require('node:crypto');
 const {getDatabase,withTransaction}=require('./db');
 const {normalizeName,conservativeName,resolveMatch,rememberAlias}=require('./matching');
@@ -32,7 +33,7 @@ function possibleMatches(name,inventory,aliases=[]) {
   return [...new Map([...strong,...similar].map(food=>[String(food._id),food])).values()];
 }
 function summary(food) {
-  return {_id:String(food._id),name:food.name,categoryName:food.categoryName||'Uncategorized',storageName:food.storageName||'Unassigned',expiryDate:food.expiryDate||null,
+  return {_id:String(food._id),name:food.name,photoUrl:food.photoUrl||null,categoryName:food.categoryName||'Uncategorized',storageName:food.storageName||'Unassigned',expiryDate:food.expiryDate||null,
     totals:food.totals||[],batchCount:food.batches?.length||0};
 }
 async function reviewCaptureMatches(names) {
@@ -57,10 +58,11 @@ function validateCapture(body,key) {
 async function saveCapturePurchase(body,key) {
   const purchase=validateCapture(body,key);
   const destination=body.destination || 'kitchen';
+  const photo=Object.hasOwn(body,'photo')?parsePhoto(body.photo):undefined;
   const choice={matchMode:body.matchMode,matchId:body.matchMode==='selected'?String(new ObjectId(body.matchId)):null,rememberAlias:body.rememberAlias===true};
   // Keep existing kitchen receipts compatible. A shopping key cannot be reused
   // to add stock, including after an uncertain network response.
-  const fingerprint=createHash('sha256').update(JSON.stringify({...purchase,...choice,...(destination==='shopping'?{destination}:{})})).digest('hex');
+  const fingerprint=createHash('sha256').update(JSON.stringify({...purchase,...choice,...(photo!==undefined?{photo:photo?.version||null}:{}),...(destination==='shopping'?{destination}:{})})).digest('hex');
   return withTransaction(async(database,session)=>{
     await database.collection('_workflow_locks').updateOne({_id:'inventory-matching'},{$inc:{revision:1}},{session,upsert:true});
     const receipts=database.collection('capture_receipts');
@@ -95,6 +97,7 @@ async function saveCapturePurchase(body,key) {
       const record={_id:new ObjectId(),name:purchase.name,plannedQuantity:purchase.quantity,unit:purchase.unit,
         packageSize:purchase.packageSize || null,categoryId,pickedUp:false,status:'pending',
         ...(target?{ingredientId:target._id}:{})};
+      if(photo!==undefined)Object.assign(record,await shoppingPhoto(database,session,record,photo));
       await shopping.insertOne(record,{session});
       if(choice.rememberAlias)await rememberAlias(database,session,purchase.name,target._id,{suggestOnly:true});
       await receipts.insertOne({_id:key,fingerprint,record,destination,shoppingItemId:record._id,createdAt:new Date(),source:'capture-review'},{session});
@@ -111,6 +114,7 @@ async function saveCapturePurchase(body,key) {
       record={_id:new ObjectId(),name:purchase.name,categoryId:purchase.categoryId,batches:[batch],stockVersion:1};
       await inventory.insertOne(record,{session});
     }
+    if(photo!==undefined){const photoVersion=await writePhoto(database,session,record._id,photo);record=await inventory.findOneAndUpdate({_id:record._id},{$set:{photoVersion}},{session,returnDocument:'after'});}
     await receipts.insertOne({_id:key,fingerprint,record,ingredientId:record._id,batchId:batch._id,createdAt:new Date(),source:'capture-review'},{session});
     return record;
   });

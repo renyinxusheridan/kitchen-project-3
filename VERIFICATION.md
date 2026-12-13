@@ -147,3 +147,21 @@ Final local verification:
 - Initial Barcode, Photo, Voice and Manual screenshots and review layouts were inspected. The centered floating SVG, animation, reduced motion, spacious lists, matching, correct destinations, Compare, Settings and purchase transfer remain covered.
 
 These tests used the isolated memory fixture server and mocked recognition responses. No recognition provider settings, API behavior, environment variables, database migration or Project 2 files were changed. Physical iPhone testing is still needed for native camera/microphone permission and recording behavior, real recognition accuracy, Safari toolbar/safe-area changes and native keyboard/date-picker interactions.
+
+## Stock summaries and optional item photos — December 12, 2026
+
+Kept the grey/white and deep-blue palette. Inventory cards display one name and a labelled Stock summary. Known unit capitalization and singular/plural variants aggregate for display only (1 box + 2 boxes becomes 3 boxes). Different units and different explicit package sizes remain separate, and saved batch quantities/units are unchanged. View N batches exposes each quantity, storage and exact expiry. Expiry badges count affected active batches, including partially expired stock, instead of labelling the whole item expired.
+
+Both lists and Compare reserve responsive 64–72 px rounded thumbnails. Missing or unavailable images show a neutral Add photo action without collapsing the space. Shopping checkmarks retain separate 44 px controls. Optional manual/capture-review photo editors support choose/take, preview, replacement and removal; direct thumbnail editing changes no batches. Recognition media is never automatically used as every draft's display photo.
+
+Display photos are resized/compressed in the browser and stored as BSON binary in MongoDB item_photos, with item-level version metadata and versioned JPEG retrieval. Linked plans share the canonical inventory photo. Purchase transfer copies a plan's photo only to new/photo-less inventory. Transactional writes preserve the saved image if replacement fails, and roll back transfer if photo storage fails. No new environment variable or migration is needed.
+
+Validation completed:
+
+- Build, syntax and barcode/WASM bundling passed.
+- **84 unit/API tests passed**, including durable/versioned binary retrieval, replacement/removal, omitted photo preservation, failed writes, zero-stock photo editing, unchanged batches, linked plans, purchase inheritance, capture idempotency/rollback and separation from recognition media.
+- **65 browser tests passed: 45 Chromium and 20 iPhone-sized WebKit journeys.** New tests cover mixed/same-unit summaries, subset expiry and exact details, optional create/edit photos, preview-before-save, invalid decode/server failure recovery, replacement/removal and fresh page reads, explicit photo selection for only one of multiple recognized drafts, shopping transfer and separate checkmarks, Compare alignment and broken-image fallback.
+- Phone/desktop widths 320, 402 and 1280 were checked for fixed thumbnail space, consistent alignment, wrapping and no horizontal overflow. Stock/batch and Compare screenshots were inspected. The broken-image test explicitly scrolls a lazy thumbnail into view before expecting its failed network request to produce the placeholder.
+- git diff --check passed. Project 2 is unchanged. Tests use isolated memory-backed transactions, synthetic media and mocked recognition responses; production verification is recorded separately after deployment.
+
+Physical iPhone gallery/camera selection, native image formats, permission prompts and keyboard/toolbar behavior remain device checks beyond browser emulation.

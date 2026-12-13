@@ -12,6 +12,8 @@ const formHeading = document.querySelector('#add-heading');
 const operationMessage = document.querySelector('#operation-message');
 const kitchenUI = globalThis.kitchenUI;
 globalThis.kitchenValidation?.bindManual(form, 'quantity');
+const photoEditor = globalThis.itemPhotos?.forForm(form);
+form.addEventListener('photochange',()=>{manualDirty=true;syncControls();});
 const categoryFilter = document.querySelector('#category-filter');
 let adding = false;
 let manualDirty = false;
@@ -35,7 +37,8 @@ function syncControls() {
   const busy = saving || deleting || shoppingAction !== null;
   const active = busy || editing !== null || pendingDelete !== null || adding;
   refreshButton.disabled = loading || active;
-  saveButton.disabled = busy || pendingDelete !== null;
+  saveButton.disabled = busy || pendingDelete !== null || Boolean(photoEditor && !photoEditor.ready());
+  photoEditor?.setDisabled(busy);
   cancelEditButton.disabled = busy;
   if (categoryFilter) categoryFilter.disabled = active;
   if (form.elements.categoryId) form.elements.categoryId.disabled = busy;
@@ -75,6 +78,7 @@ function startEditing(ingredient, selectedBatch) {
   formHeading.textContent = 'Edit an ingredient';
   if (kitchenUI) document.querySelector('#ingredient-dialog .manual-alternatives').hidden = true;
   form.elements.name.value = ingredient.name;
+  photoEditor?.load(ingredient.photoUrl);
   if (form.elements.categoryId) globalThis.categoryUI?.set(form.elements.categoryId, ingredient.categoryId);
   const batch = selectedBatch || ingredient.batches?.[0] || ingredient;
   if (batchSelect) {
@@ -147,19 +151,21 @@ function element(tag, className, text) {
 }
 
 function ingredientCard(ingredient) {
-  const card = element('li', 'ingredient-card');
+  const card = element('li', 'ingredient-card'+(kitchenUI?' has-thumbnail':''));
+  const content=kitchenUI?element('div','item-card-body'):card;
+  if(kitchenUI){const thumbnail=globalThis.itemPhotos.thumbnail(ingredient,'kitchen');cardButtons.push(thumbnail);card.append(thumbnail,content);}
   const header = element('div', 'card-header');
   header.append(element('h3', '', ingredient.name));
   const locations = { fridge: 'Fridge', freezer: 'Freezer', pantry: 'Pantry' };
   const storage = Object.hasOwn(locations, ingredient.storage) ? ingredient.storage : 'pantry';
   header.append(element('span', 'storage storage-' + storage, ingredient.storageName || locations[ingredient.storage] || ingredient.storage || 'Unassigned'));
   const amount = element('p', 'amount');
-  const totals = ingredient.totals || [{ quantity: ingredient.quantity, unit: ingredient.unit }];
-  for (const [index,total] of totals.entries()) {
-    if (index) amount.append(element('br'));
-    amount.append(element('strong','',String(total.quantity)), element('span','',total.unit+(total.packageSize?' ('+total.packageSize+')':'')));
+  if(kitchenUI)amount.textContent='Stock: '+globalThis.kitchenStock.amounts(ingredient);
+  else {
+    const totals=ingredient.totals||[{quantity:ingredient.quantity,unit:ingredient.unit}];
+    for(const [index,total] of totals.entries()){if(index)amount.append(element('br'));amount.append(element('strong','',String(total.quantity)),element('span','',total.unit));}
+    if(!totals.length)amount.textContent='No stock';
   }
-  if (!totals.length) amount.textContent = 'No stock';
   const expiry = element('p', 'expiry');
   expiry.append(element('span', '', kitchenUI ? 'Use by' : 'Expiry date'));
   if (ingredient.expiryDate && !Number.isNaN(Date.parse(ingredient.expiryDate))) {
@@ -169,9 +175,10 @@ function ingredientCard(ingredient) {
   } else {
     expiry.append(element('span', '', 'Not set'));
   }
-  card.append(header, amount);
-  if (kitchenUI) card.append(element('p', 'category-name', ingredient.categoryName || 'Uncategorized'));
-  if (ingredient.expiryDate || !kitchenUI) card.append(expiryNode(ingredient.expiryDate) || expiry);
+  content.append(header, amount);
+  if (kitchenUI) content.append(element('p', 'category-name', ingredient.categoryName || 'Uncategorized'));
+  if(kitchenUI){for(const info of globalThis.kitchenStock.expirySummary(ingredient))content.append(element('p','expiry expiry-badge expiry-'+info.tone,info.text));}
+  else card.append(expiryNode(ingredient.expiryDate)||expiry);
   const actions = element('div', 'card-actions');
   const editButton = element('button', 'button secondary', 'Edit');
   const deleteButton = element('button', 'button secondary danger', 'Delete');
@@ -189,25 +196,27 @@ function ingredientCard(ingredient) {
   if (kitchenUI) {
     const menu = kitchenUI.cardActions(ingredient.name, shoppingButton, editButton, deleteButton);
     cardButtons.push(menu.toggle);
-    card.append(menu.root);
+    content.append(menu.root);
   } else {
     actions.append(editButton, deleteButton, shoppingButton);
     card.append(actions);
   }
   if (ingredient.batches?.length && kitchenUI) {
     const details = element('details','batch-details');
-    details.append(element('summary','',ingredient.batches.length+' stock batch'+(ingredient.batches.length === 1 ? '' : 'es')));
-    for (const batch of ingredient.batches) {
+    details.append(element('summary','','View '+ingredient.batches.length+' batch'+(ingredient.batches.length===1?'':'es')));
+    for (const [index,batch] of ingredient.batches.entries()) {
       const row = element('div','batch-row');
-      row.append(element('p','',batch.quantity+' '+batch.unit+(batch.packageSize?' ('+batch.packageSize+')':'')+' · '+batch.storageName));
-      if (batch.expiryDate) row.append(expiryNode(batch.expiryDate));
+      row.append(element('h4','','Batch '+(index+1)),element('p','batch-quantity',globalThis.kitchenStock.quantity(batch.quantity,batch.unit)+(batch.packageSize?' ('+batch.packageSize+')':'')),element('p','','Storage: '+batch.storageName));
+      const date=element('p','batch-expiry','Expiry: ');
+      if(batch.expiryDate){const time=element('time','',new Intl.DateTimeFormat('en',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(batch.expiryDate)));time.dateTime=batch.expiryDate.slice(0,10);date.append(time);}else date.append(element('span','','Not set'));
+      row.append(date);const countdown=globalThis.kitchenExpiry?.indicator(batch.expiryDate);if(countdown&&countdown.tone!=='normal')row.append(expiryNode(batch.expiryDate));
       const edit = element('button','button secondary','Edit batch'); edit.type = 'button';
       const remove = element('button','button secondary danger','Remove batch'); remove.type = 'button';
       edit.setAttribute('aria-label','Edit '+ingredient.name+' batch '+batch.quantity+' '+batch.unit);
       remove.setAttribute('aria-label','Remove '+ingredient.name+' batch '+batch.quantity+' '+batch.unit);
       edit.addEventListener('click',()=>startEditing(ingredient,batch));
       remove.addEventListener('click',()=>openIngredientDelete(ingredient,batch));
-      row.append(edit,remove); details.append(row); cardButtons.push(edit,remove);
+      const batchActions=element('div','batch-row-actions');batchActions.append(edit,remove);row.append(batchActions);details.append(row);cardButtons.push(edit,remove);
     }
     card.append(details);
   }
@@ -446,6 +455,7 @@ form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (saving || deleting || pendingDelete || shoppingAction) return;
   if (globalThis.categoryUI && !globalThis.categoryUI.available()) { message(formMessage, 'Refresh categories in Settings before saving.', 'error'); return; }
+  if(photoEditor && !photoEditor.ready())return;
   validateQuantity();
   if (globalThis.kitchenValidation && !globalThis.kitchenValidation.validate(form)) return;
   if (!form.reportValidity()) return;
@@ -456,6 +466,7 @@ form.addEventListener('submit', async (event) => {
     ...(form.elements.storageId ? { storageId: storageField.value || null } : { storage: storageField.value }),
     expiryDate: form.elements.expiryDate.value || null
   };
+  if(photoEditor?.read()!==undefined)ingredient.photo=photoEditor.read();
   const selectedUnit = globalThis.kitchenUnits?.value(form.elements.unit) ?? form.elements.unit.value;
   const oldUnit = editing?.batches?.find(batch => batch._id === editingBatch)?.unit || editing?.unit;
   if (editing && selectedUnit === oldUnit) ingredient.unit = oldUnit;
@@ -561,6 +572,6 @@ if (globalThis.window && globalThis.kitchenExpiry) {
 
 document.querySelector('#ingredient-form-method')?.addEventListener('change', event => {
   const kind=event.target.value;event.target.value='';if(!kind || saving || editing)return;
-  const seeds=manualDirty ? [globalThis.kitchenValidation.readDraft(form,'quantity')] : [];
+  const seeds=manualDirty ? [{...globalThis.kitchenValidation.readDraft(form,'quantity'),...(photoEditor?.read()!==undefined?{displayPhoto:photoEditor.read()}:{})}] : [];
   finishEditing();kitchenUI.dismiss('ingredient-dialog');globalThis.kitchenCapture.begin(kind,'kitchen',seeds);
 });

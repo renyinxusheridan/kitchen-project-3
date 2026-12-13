@@ -1,4 +1,5 @@
 const { ObjectId } = require('mongodb');
+const { withPhoto } = require('./item-photos');
 const { populateCategories, fail } = require('./categories');
 const { storageIdOf, locationMap } = require('./storage');
 function stockOf(ingredient) {
@@ -32,7 +33,7 @@ function summarize(ingredient, locations) {
 async function populateInventory(items) {
   if (!items.length) return [];
   const locations = await locationMap();
-  return (await populateCategories(items)).map(item => summarize(item, locations));
+  return (await populateCategories(items)).map(item => withPhoto(summarize(item, locations)));
 }
 function purchasedBatch(purchase, itemId) {
   return { _id: new ObjectId(), quantity: purchase.quantity, unit: purchase.unit,

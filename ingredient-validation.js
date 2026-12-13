@@ -1,4 +1,5 @@
 const { categoryInput } = require('./categories');
+const { parsePhoto } = require('./item-photos');
 const { storageInput, validId } = require('./storage');
 
 function validateIngredient(req, res, next) {
@@ -17,6 +18,7 @@ function validateIngredient(req, res, next) {
   if (typeof unit !== 'string' || !unit.trim() || unit.trim().length > 40) {
     return res.status(400).json({ error: 'Unit is required and must contain 1–40 characters.' });
   }
+  if (Object.hasOwn(body,'photo')) { try { req.photo=parsePhoto(body.photo); } catch(error) { return res.status(error.status).json({error:error.message}); } }
   let category;
   if (Object.hasOwn(body,'packageSize') && body.packageSize !== null && (typeof body.packageSize !== 'string' || body.packageSize.trim().length > 60)) {
     return res.status(400).json({error:'Package size must be text with at most 60 characters, or left empty.'});

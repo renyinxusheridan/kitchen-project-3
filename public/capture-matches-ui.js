@@ -21,7 +21,7 @@
       row.inputs.unit.closest('.field-row').after(box);
       const c={row,box,mode:null,target:null,data:null,inventory:[],remember:false,version:0,timer:null,failed:false,frozen:false};controllers.set(row,c);
       function choose(food){
-        if(c.frozen || isBusy())return;c.target=food;c.mode=food?'selected':'separate';c.remember=false;row.feedback.textContent='';render();
+        if(c.frozen || isBusy())return;c.target=food;c.mode=food?'selected':'separate';c.remember=false;if(row.photoEditor&&!row.photoEditor.changed())row.photoEditor.load(food?.photoUrl);row.feedback.textContent='';render();
       }
       function chooseView(parent,foods,label){
         let current=foods.length===1?foods[0]:null;
@@ -47,7 +47,7 @@
             const label=make('label',undefined,'capture-alias');const check=make('input');check.type='checkbox';check.checked=c.remember;
             check.addEventListener('change',()=>{c.remember=check.checked;});label.append(check,make('span','Remember this alternative name as a suggestion'));box.append(label);
           }else if(c.data?.aliasPolicy.blocked)box.append(make('p','Generic name: choose its type each time; no alias is saved.','input-hint'));
-          box.append(button('Change match',()=>{c.mode='pending';c.target=null;c.remember=false;render();}));
+          box.append(button('Change match',()=>{c.mode='pending';c.target=null;c.remember=false;if(row.photoEditor&&!row.photoEditor.changed())row.photoEditor.load();render();}));
         }else if(c.mode==='separate'){
           box.append(make('p','Keep as new item','capture-match-summary'),button('Change match',()=>{c.mode='pending';render();}));
         }else if(!c.data && !c.failed){
@@ -75,7 +75,7 @@
         if(c.frozen || isBusy())for(const el of box.querySelectorAll('button,input,select'))el.disabled=true;
       }
       function changed(){
-        if(c.frozen)return;c.version++;c.mode=null;c.target=null;c.remember=false;c.data=null;c.failed=false;clearTimeout(c.timer);render();
+        if(c.frozen)return;if(row.photoEditor&&!row.photoEditor.changed())row.photoEditor.load();c.version++;c.mode=null;c.target=null;c.remember=false;c.data=null;c.failed=false;clearTimeout(c.timer);render();
         c.timer=setTimeout(()=>refresh(c),350);
       }
       row.inputs.name.addEventListener('input',changed);c.changed=changed;c.render=render;

@@ -12,8 +12,10 @@
   <script src="/categories-ui.js" defer></script>
   <script src="/storage-ui.js" defer></script>
   <script src="/expiry.js" defer></script>
+  <script src="/stock-display.js" defer></script>
   <script src="/units.js" defer></script>
   <script src="/form-validation.js" defer></script>
+  <script src="/item-photos.js" defer></script>
   <script src="/app.js" defer></script>
   <script src="/shopping.js" defer></script>
   <script src="/purchases-ui.js" defer></script>
@@ -96,7 +98,7 @@
             </div>
           </div>
           <p id="quantity-hint" class="input-hint">Quantity must be greater than zero.</p>
-</section><section class="entry-section"><h3>Optional details</h3>
+</section><section class="entry-section"><h3>Optional details</h3><details class="item-photo-details"><summary>Item photo (optional)</summary><div id="ingredient-photo-editor" class="item-photo-editor"></div></details>
           <div class="field">
             <label for="storage">Storage location <span class="optional">(optional)</span></label>
             <select id="storage" name="storageId" data-storage><option value="">Unassigned</option></select>
@@ -132,7 +134,7 @@
           </div>
           <p id="shopping-quantity-hint" class="input-hint">Quantity must be greater than zero.</p>
 
-</section><section class="entry-section"><h3>Optional details</h3>
+</section><section class="entry-section"><h3>Optional details</h3><details class="item-photo-details"><summary>Item photo (optional)</summary><div id="shopping-photo-editor" class="item-photo-editor"></div></details>
           <details><summary>Package size (optional)</summary><div class="field"><label for="shopping-package-size">Package size</label><input id="shopping-package-size" name="packageSize" maxlength="60" placeholder="e.g. 500 g bag, 6-pack"></div></details>
           <div class="field"><label for="shopping-category">Category <span class="optional">(optional)</span></label><select id="shopping-category" name="categoryId" data-category><option value="">Uncategorized</option></select></div>
 </section>
@@ -196,6 +198,11 @@
       <button id="capture-save" class="button primary" type="submit" form="capture-review" hidden>Confirm and save to My Kitchen</button>
       <button id="capture-cancel" class="button quiet" type="button">Cancel</button>
     </footer>
+  </dialog>
+  <dialog id="item-photo-dialog" class="sheet entry-sheet" aria-labelledby="item-photo-heading">
+    <header class="sheet-header"><h2 id="item-photo-heading">Item photo</h2><button class="button icon-button" data-close type="button" aria-label="Close photo editor">×</button></header>
+    <div class="sheet-content entry-content"><div id="item-photo-editor" class="item-photo-editor"></div><p id="item-photo-message" class="form-message" role="status" aria-live="polite"></p></div>
+    <footer class="entry-footer"><button id="item-photo-save" class="button primary" type="button">Save photo</button><button id="item-photo-cancel" class="button quiet" type="button">Cancel</button></footer>
   </dialog>
   <dialog id="settings-dialog" class="sheet" aria-labelledby="settings-heading">
     <header class="sheet-header"><h2 id="settings-heading">Settings</h2><button class="button icon-button" type="button" data-close aria-label="Close dialog">×</button></header>

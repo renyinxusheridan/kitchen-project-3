@@ -1,4 +1,5 @@
 const { ObjectId } = require('mongodb');
+const { inheritPhoto } = require('./item-photos');
 const { getDatabase, withTransaction, connectionErrorMessage } = require('./db');
 const { fail, categoryIdOf, touchCategory, populateCategories } = require('./categories');
 const { storageIdOf, touchStorage, validId } = require('./storage');
@@ -41,6 +42,7 @@ async function transferOne(raw, { requirePicked = true } = {}) {
     if (item.status === 'completed') {
       await receipts.insertOne({ _id: item._id, shoppingItem: item, ingredientId: item.purchase?.ingredientId || item.ingredientId, batchId: item.purchase?.batchId, completedAt: item.completedAt || new Date() },{ session });
       const removed = await shopping.deleteOne({ _id: item._id, status: 'completed' },{ session });
+      if(item.photoVersion)await database.collection('item_photos').deleteOne({_id:item._id},{session});
       if (!removed.deletedCount) throw fail(409,'This shopping item changed. Refresh the review before retrying.');
       return { shoppingItemId: row.shoppingItemId, alreadyCompleted: true, removed: true, ingredientId: item.purchase?.ingredientId || item.ingredientId, batchId: item.purchase?.batchId };
     }
@@ -68,6 +70,7 @@ async function transferOne(raw, { requirePicked = true } = {}) {
       ingredient = { _id: new ObjectId(), name: item.name, categoryId, batches: [batch], stockVersion: 1 };
       await inventory.insertOne(ingredient,{ session });
     }
+    ingredient=await inheritPhoto(database,session,item,ingredient);
     if (row.matchMode === 'selected' && row.rememberAlias) await rememberAlias(database,session,item.name,ingredient._id);
     const completedAt = new Date();
     const completed = { ...item, status: 'completed', pickedUp: true, ingredientId: ingredient._id, completedAt,
@@ -76,6 +79,7 @@ async function transferOne(raw, { requirePicked = true } = {}) {
     // Save stock, its durable receipt, and list removal in the same transaction.
     // Any removal/receipt failure rolls back the inventory write as well.
     const removed = await shopping.deleteOne({ _id: item._id, status: { $ne: 'completed' }, ...(requirePicked ? { pickedUp: true } : {}) },{ session });
+    if(item.photoVersion)await database.collection('item_photos').deleteOne({_id:item._id},{session});
     if (!removed.deletedCount) throw fail(409,'This shopping item changed. Refresh the review before retrying.');
     return { shoppingItemId: row.shoppingItemId, ingredientId: ingredient._id, batchId: batch._id, alreadyCompleted: false, removed: true };
   });

@@ -54,7 +54,7 @@
   }
   function clearCapture(keepDrafts = false) {
     ++session; request?.abort(); request=null; stopDevices();
-    if (!keepDrafts) { matchReview?.dispose(); matchReview=null; rows=[]; edited=false; }
+    if (!keepDrafts) { matchReview?.dispose(); matchReview=null;rows.forEach(row=>row.photoEditor?.dispose()); rows=[]; edited=false; }
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl=null; media=null; lastBarcode=null;
     dialog.classList.toggle('capture-reviewing', keepDrafts && rows.length > 0); task.append(controls,source);
@@ -292,7 +292,7 @@
     for(const [index,row] of newRows.entries()) {
       const el=node('li',undefined,'bulk-review-row capture-row');row.el=el;
       const header=node('div',undefined,'capture-row-header');
-      const remove=button('Remove item',()=>{if(saving)return;edited=true;rows=rows.filter(r=>r!==row);el.remove();save.disabled=!rows.length;updateRequiredSummary();syncState();if(!rows.length)message('All drafts removed. Retry, use manual entry, or cancel.');});
+      const remove=button('Remove item',()=>{if(saving)return;edited=true;rows=rows.filter(r=>r!==row);row.photoEditor?.dispose();el.remove();save.disabled=!rows.length;updateRequiredSummary();syncState();if(!rows.length)message('All drafts removed. Retry, use manual entry, or cancel.');});
       header.append(node('h3','Item '+(rows.length-newRows.length+index+1)),remove);el.append(header);
       row.issues=node('p','', 'draft-issues');row.issues.hidden=true;el.append(row.issues);
       const uncertain=[...new Set((row.draft.uncertainFields||[]).filter(key=>!['name','quantity','unit'].includes(key)))].map(key=>labels[key]).filter(Boolean);
@@ -304,6 +304,9 @@
       if(row.draft.contentsCount!=='' && row.draft.contentsCount!=null)el.append(field(row,'contentsCount','Contents count (optional)','number'));
       const more=node('details',undefined,'capture-more');more.append(node('summary','More details'),reference(row,'categoryId','Category (optional)',globalThis.categoryUI,row.draft.category),field(row,'packageSize','Package size (optional)','text',60));
       if(!row.inputs.contentsCount)more.append(field(row,'contentsCount','Contents count (optional)','number'));
+      const photoDetails=node('details',undefined,'item-photo-details');photoDetails.append(node('summary','Item photo (optional)'));const photoMount=node('div',undefined,'item-photo-editor');photoDetails.append(photoMount);more.append(photoDetails);
+      row.photoEditor=globalThis.itemPhotos.createEditor(photoMount,()=>{edited=true;save.disabled=saving||rows.some(item=>item.photoEditor&&!item.photoEditor.ready());});
+      if(Object.hasOwn(row.draft,'displayPhoto'))row.photoEditor.load(null,row.draft.displayPhoto);
       el.append(more);
       if(row.draft.sourceText && !transcript){const wording=node('details',undefined,'capture-wording-details');wording.append(node('summary','Captured wording'),node('p',row.draft.sourceText,'capture-wording'));el.append(wording);}
       row.feedback=node('p',undefined,'form-message');row.feedback.setAttribute('role','status');el.append(row.feedback);rowsNode.append(el);
@@ -315,7 +318,7 @@
     if(newRows[0]) { newRows[0].inputs.name.focus({preventScroll:true}); newRows[0].el.scrollIntoView({block:'start'}); }
   }
   review.addEventListener('submit',async event=>{
-    event.preventDefault();if(saving || !rows.length)return;
+    event.preventDefault();if(saving || !rows.length || rows.some(row=>!row.photoEditor.ready()))return;
     for(const row of rows){
       const count=row.inputs.contentsCount.value;
       row.inputs.contentsCount.setCustomValidity(!count || (Number.isSafeInteger(Number(count)) && Number(count)>0)?'':'Enter a whole contents count greater than zero, or leave blank.');
@@ -329,12 +332,12 @@
       for(const row of [...rows]) {
         // Freeze this payload before dispatch. An uncertain network result retries exactly
         // this payload/key, so even a successful write with a lost response cannot duplicate.
-        row.submitted ||= {...(destination==='shopping'?{destination}:{}),name:row.inputs.name.value,quantity:Number(row.inputs.quantity.value),unit:row.inputs.unit.value,packageSize:globalThis.captureDrafts.packageLabel(row.inputs.packageSize.value,row.inputs.contentsCount.value),categoryId:row.inputs.categoryId.value||null,storageId:row.inputs.storageId.value||null,expiryDate:row.inputs.expiryDate.value||null,...matchReview.decision(row)};
+        row.submitted ||= {...(destination==='shopping'?{destination}:{}),name:row.inputs.name.value,quantity:Number(row.inputs.quantity.value),unit:row.inputs.unit.value,packageSize:globalThis.captureDrafts.packageLabel(row.inputs.packageSize.value,row.inputs.contentsCount.value),categoryId:row.inputs.categoryId.value||null,storageId:row.inputs.storageId.value||null,expiryDate:row.inputs.expiryDate.value||null,...matchReview.decision(row),...(row.photoEditor.read()!==undefined?{photo:row.photoEditor.read()}:{})};
         try {
           const response=await fetch('/api/captures/save',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':row.key},body:JSON.stringify(row.submitted)});
           const data=await response.json();
           if(!response.ok){if(response.status>=400 && response.status<500)row.submitted=null;if(data.code==='CAPTURE_MATCH_REVIEW_REQUIRED')matchReview.refresh(row);throw Error(data.error||'Unable to save this item.');}
-          globalThis.kitchenUnits?.remember(row.submitted.unit);rows=rows.filter(r=>r!==row);row.el.remove();successes++;
+          globalThis.kitchenUnits?.remember(row.submitted.unit);rows=rows.filter(r=>r!==row);row.photoEditor.dispose();row.el.remove();successes++;
         }catch(error){
           row.feedback.textContent=row.submitted?'Save result is uncertain. Retry this same confirmed item safely, or check '+destinationName()+' before starting another capture.':friendly(error);
           row.feedback.className='form-message error';
@@ -346,7 +349,8 @@
     }finally{
       lockSave(false);
       for(const row of rows)if(row.submitted)for(const input of Object.values(row.inputs))input.disabled=true;
-      matchReview?.sync();
+      matchReview?.sync();for(const row of rows)row.photoEditor.setDisabled(!!row.submitted);
+      save.disabled=!rows.length||rows.some(row=>!row.photoEditor.ready());
     }
   });
   globalThis.kitchenCapture={begin};
@@ -375,7 +379,7 @@
     if(saving)return;
     if(rows.some(row=>row.submitted)){message('Retry the uncertain item with Confirm and save. Its original save key prevents duplicates.',true);return;}
     if(rows.length && !confirm('Retry recognition and replace these drafts? Cancel to keep your work, or switch input method to keep drafts and add more.'))return;
-    if(rows.length){matchReview?.dispose();matchReview=null;rows=[];rowsNode.replaceChildren();review.hidden=true;edited=false;}
+    if(rows.length){matchReview?.dispose();matchReview=null;rows.forEach(row=>row.photoEditor?.dispose());rows=[];rowsNode.replaceChildren();review.hidden=true;edited=false;}
     if(method==='barcode' && lastBarcode)lookup(lastBarcode);
     else if(media)extract();
     else if(method==='manual'){setup('manual');void showDrafts([{name:'',quantity:'',unit:'',packageSize:''}]);}

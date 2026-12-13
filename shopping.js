@@ -1,4 +1,5 @@
 const express = require('express');
+const { parsePhoto, shoppingPhoto, withPhoto } = require('./item-photos');
 const { ObjectId } = require('mongodb');
 const { getDatabase, withTransaction, connectionErrorMessage } = require('./db');
 const { validateIngredient } = require('./ingredient-validation');
@@ -27,7 +28,8 @@ async function withInventory(items) {
   const aliases = await database.collection('ingredient_aliases').find({}).toArray();
   return populateCategories(items.map(item => {
     const match = resolveMatch(item,inventory,aliases);
-    return { ...item, pickedUp: item.pickedUp === true, storageId: storageIdOf(item),
+    const linked=inventory.find(food=>String(food._id)===String(item.ingredientId));
+    return { ...withPhoto(item), ...(linked?{photoUrl:linked.photoUrl,photoVersion:linked.photoVersion||null}:{}), pickedUp: item.pickedUp === true, storageId: storageIdOf(item),
       ...(item.ingredientId || match.ingredient ? { currentInventory: match.ingredient || null } : {}) };
   }));
 }
@@ -63,6 +65,7 @@ function validateShoppingItem(req, res, next) {
   }
 
   if (Object.hasOwn(body,'packageSize') && body.packageSize !== null && (typeof body.packageSize !== 'string' || body.packageSize.trim().length > 60)) return res.status(400).json({error:'Package size must contain at most 60 characters.'});
+  if(Object.hasOwn(body,'photo')){try{req.photo=parsePhoto(body.photo);}catch(error){return res.status(error.status).json({error:error.message});}}
   // Ordinary manual entries stay separate. Linking is an explicit action.
   req.shoppingItem = { name, plannedQuantity, unit: unit.trim(), ...(Object.hasOwn(body,'packageSize') ? {packageSize:body.packageSize?.trim() || null} : {}) };
   try { Object.assign(req.shoppingItem, categoryInput(body), storageInput(body)); } catch (error) { return res.status(error.status).json({ error: error.message }); }
@@ -129,7 +132,11 @@ function createShoppingRouter(getShoppingItems = async () => (await getDatabase(
         req.shoppingItem.categoryId = linked ? categoryIdOf(linked) : null;
       }
       req.shoppingItem.pickedUp = false;
-      const result = await withReferences(req.shoppingItem, (database,session) => collection.insertOne(req.shoppingItem, { session }));
+      req.shoppingItem._id=new ObjectId();
+      const result = await withReferences(req.shoppingItem, async(database,session) => {
+        if(req.photo!==undefined)Object.assign(req.shoppingItem,await shoppingPhoto(database,session,req.shoppingItem,req.photo));
+        return collection.insertOne(req.shoppingItem, { session });
+      });
       res.status(201).json((await withInventory([{ ...req.shoppingItem, _id: result.insertedId }]))[0]);
     } catch (error) {
       next(error);
@@ -155,17 +162,36 @@ function createShoppingRouter(getShoppingItems = async () => (await getDatabase(
       }
       const existing = await prepareLink(collection, req.shoppingItem, req.shoppingItemId);
       if (existing) return res.status(409).json({ error: 'This ingredient is already on your shopping list. Edit that item instead.', existingItem: (await withInventory([existing]))[0] });
-      const updated = await withReferences(req.shoppingItem, (database,session) => collection.findOneAndUpdate(
-        { _id: req.shoppingItemId, ...(req.shoppingItem.ingredientId
+      const updated = await withReferences(req.shoppingItem, async(database,session) => {
+        const photoFields=req.photo!==undefined?await shoppingPhoto(database,session,{...current,...req.shoppingItem},req.photo):{};
+        const record=await collection.findOneAndUpdate(
+          { _id: req.shoppingItemId, ...(req.shoppingItem.ingredientId
           ? { status: { $ne: 'completed' }, ingredientId: current.ingredientId || { $exists: false } } : {}) },
-        { $set: req.shoppingItem },
+        { $set: { ...req.shoppingItem,...photoFields } },
         { returnDocument: 'after', upsert: false, ...(session ? { session } : {}) }
-      ));
+        );
+        if(!record)throw requestError(404,'Shopping item changed or no longer exists. Refresh the list.');
+        return record;
+      });
       if (!updated) return res.status(404).json({ error: 'Shopping item not found. Refresh the list to see the current items.' });
       res.json((await withInventory([updated]))[0]);
     } catch (error) {
       next(error);
     }
+  });
+
+  router.patch('/:id/photo',async(req,res,next)=>{
+    try{
+      if(!Object.hasOwn(req.body||{},'photo'))throw requestError(400,'Choose a photo or Remove photo.');
+      const photo=parsePhoto(req.body.photo),collection=await getShoppingItems();
+      const updated=await withTransaction(async(database,session)=>{
+        await database.collection('_workflow_locks').updateOne({_id:'inventory-matching'},{$inc:{revision:1}},{session,upsert:true});
+        const current=await collection.findOne({_id:req.shoppingItemId},{session});if(!current)throw requestError(404,'Shopping item not found.');
+        const fields=await shoppingPhoto(database,session,current,photo);
+        return Object.keys(fields).length?collection.findOneAndUpdate({_id:current._id},{$set:fields},{session,returnDocument:'after'}):current;
+      });
+      res.json((await withInventory([updated]))[0]);
+    }catch(error){next(error);}
   });
 
   router.patch('/:id/picked-up',async(req,res,next) => {
@@ -194,7 +220,11 @@ function createShoppingRouter(getShoppingItems = async () => (await getDatabase(
   router.delete('/:id', async (req, res, next) => {
     try {
       const collection = await getShoppingItems();
-      const result = await collection.deleteOne({ _id: req.shoppingItemId });
+      const result = await withTransaction(async(database,session)=>{
+        const removed=await collection.deleteOne({_id:req.shoppingItemId},{session});
+        if(removed.deletedCount)await database.collection('item_photos').deleteOne({_id:req.shoppingItemId},{session});
+        return removed;
+      });
       if (!result.deletedCount) return res.status(404).json({ error: 'Shopping item not found. Refresh the list to see the current items.' });
       res.status(204).end();
     } catch (error) {

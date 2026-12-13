@@ -2,6 +2,8 @@
   const ui = globalThis.kitchenUI;
   const form = document.querySelector('#shopping-form');
   globalThis.kitchenValidation?.bindManual(form, 'plannedQuantity');
+  const photoEditor=globalThis.itemPhotos.forForm(form);
+  form.addEventListener('photochange',()=>{manualDirty=true;sync();});
   const save = document.querySelector('#shopping-save');
   const formMessage = document.querySelector('#shopping-form-message');
   const cards = document.querySelector('#shopping-cards');
@@ -28,6 +30,7 @@
     for(const control of form.elements)control.disabled=busy || !!control.closest('.custom-unit-field')?.hidden;
     category.disabled=busy || !!editing || !!removing;
     refresh.disabled=busy || loading || !!editing || !!removing;
+    photoEditor.setDisabled(busy);save.disabled=busy||!photoEditor.ready();
     transfer.disabled=busy || pickedUpCount===0;
     transfer.textContent='To My Kitchen ('+pickedUpCount+')';
     transfer.title='Add all picked-up items to My Kitchen';
@@ -46,11 +49,11 @@
       pickLabel.append(pick);
       const body=node('div','shopping-card-body');
       const header=node('div','card-header');header.append(node('h3','',item.name));
-      body.append(header,node('p','amount',item.plannedQuantity+' '+item.unit+(item.packageSize?' ('+item.packageSize+')':'')));
+      body.append(header,node('p','amount','Planned: '+globalThis.kitchenStock.quantity(item.plannedQuantity,item.unit)+(item.packageSize?' ('+item.packageSize+')':'')));
       body.append(node('p','category-name',item.categoryName || 'Uncategorized'));
       if(item.currentInventory) {
         const stock=item.currentInventory;
-        const total=(stock.totals || [{quantity:stock.quantity,unit:stock.unit}]).map(total=>total.quantity+' '+total.unit+(total.packageSize?' ('+total.packageSize+')':'')).join(' · ');
+        const total=globalThis.kitchenStock.amounts(stock);
         body.append(node('p','stock-note','In kitchen: '+(total || 'No stock')));
       } else if(item.ingredientId) body.append(node('p','stock-note','Linked stock no longer exists. Matches will be checked again.'));
       if(recorded)body.append(node('p','shopping-state','Recorded'+(item.purchase ? ' · '+item.purchase.quantity+' '+item.purchase.unit : '')));
@@ -59,7 +62,7 @@
       const remove=action('Remove',()=>openRemove(item),true);
       const quantity=recorded?null:action('Edit quantity',()=>openEdit(item,true));
       const menu=ui.cardActions(item.name,quantity,edit,remove);buttons.push(menu.toggle);body.append(menu.root);
-      card.append(pickLabel,body);return card;
+      const thumbnail=globalThis.itemPhotos.thumbnail(item,'shopping');buttons.push(thumbnail);card.append(pickLabel,thumbnail,body);return card;
     }));
     document.querySelector('#shopping-count').textContent=items.length;
     listMessage.className='list-message';
@@ -91,6 +94,7 @@
     form.reset();manualDirty=false;
     document.querySelector('#shopping-dialog .manual-alternatives').hidden=!!item;
     form.elements.name.value=item?.name || '';
+    photoEditor.load(item?.photoUrl);
     form.elements.plannedQuantity.value=item?.plannedQuantity || 1;
     form.elements.packageSize.value=item?.packageSize || '';
     globalThis.kitchenUnits.set(form.elements.unit,item?.unit || globalThis.kitchenUnits.preferred());
@@ -120,13 +124,14 @@
     ui.open('shopping-delete-dialog',{onCancel:()=>{if(!busy){removing=null;render();}},busy:()=>busy,fallback:'#floating-add'});confirm.focus();
   }
   form.addEventListener('submit',async event=>{
-    event.preventDefault();if(busy)return;
+    event.preventDefault();if(busy||!photoEditor.ready())return;
     if(!globalThis.categoryUI.available()){message(formMessage,'Refresh categories in Settings before saving.',true);return;}
     const quantity=Number(form.elements.plannedQuantity.value);
     form.elements.plannedQuantity.setCustomValidity(Number.isFinite(quantity)&&quantity>0?'':'Enter a quantity greater than zero.');
     if(globalThis.kitchenValidation && !globalThis.kitchenValidation.validate(form))return;
     if(!form.reportValidity())return;
     const body={name:form.elements.name.value,plannedQuantity:quantity,unit:globalThis.kitchenUnits.value(form.elements.unit),categoryId:form.elements.categoryId.value || null,packageSize:form.elements.packageSize.value.trim() || null};
+    if(photoEditor.read()!==undefined)body.photo=photoEditor.read();
     busy=true;ui.busy(true);sync();message(formMessage,'Saving…');
     try{await request(editing?._id?'/'+editing._id:'',editing?._id?'PUT':'POST',body);globalThis.kitchenUnits.remember(body.unit);editing=null;ui.dismiss('shopping-dialog');await ui.refreshAll();ui.toast('Shopping item saved.');}
     catch(error){message(formMessage,error.message,true);}
@@ -137,7 +142,7 @@
   globalThis.openManualShopping = () => openEdit();
   document.querySelector('#shopping-form-method').addEventListener('change', event=>{
     const kind=event.target.value;event.target.value='';if(!kind || busy || editing?._id)return;
-    const seeds=manualDirty ? [globalThis.kitchenValidation.readDraft(form,'plannedQuantity')] : [];
+    const seeds=manualDirty ? [{...globalThis.kitchenValidation.readDraft(form,'plannedQuantity'),...(photoEditor.read()!==undefined?{displayPhoto:photoEditor.read()}:{})}] : [];
     manualDirty=false;editing=null;ui.dismiss('shopping-dialog');render();globalThis.kitchenCapture.begin(kind,'shopping',seeds);
   });
   refresh.addEventListener('click',()=>ui.refreshAll());

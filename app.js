@@ -1,4 +1,5 @@
 const express = require('express');
+const { writePhoto, parsePhoto, photoRoute } = require('./item-photos');
 const { createHash } = require('node:crypto');
 const { createCaptureRouter } = require('./captures');
 const path = require('node:path');
@@ -24,6 +25,7 @@ function createApp(getIngredients = async () => (await getDatabase()).collection
     next(error);
   });
   app.use(express.json({ limit: '128kb' }));
+  app.get('/api/item-photos/:photoId', photoRoute(getDatabase));
   app.use('/api/categories', createCategoryRouter());
   app.use('/api/storage-locations', createStorageRouter());
   app.use((req,res,next) => { res.set('Cache-Control','no-store'); next(); });
@@ -73,7 +75,7 @@ function createApp(getIngredients = async () => (await getDatabase()).collection
       const ingredients = await getIngredients();
       const key = req.get('Idempotency-Key');
       if (key !== undefined && !/^[a-f0-9-]{36}$/i.test(key)) return res.status(400).json({ error: 'Use a valid draft save key.' });
-      const fingerprint = createHash('sha256').update(JSON.stringify(req.ingredient)).digest('hex');
+      const fingerprint = createHash('sha256').update(JSON.stringify({...req.ingredient,...(req.photo!==undefined?{photo:req.photo?.version||null}:{})})).digest('hex');
       const saved = await withReferences(record, async(database,session) => {
         if (key) {
           const receipt = await database.collection('capture_receipts').findOne({ _id: key },{ session });
@@ -82,6 +84,7 @@ function createApp(getIngredients = async () => (await getDatabase()).collection
             return receipt.record;
           }
         }
+        if (req.photo!==undefined) record.photoVersion=await writePhoto(database,session,record._id,req.photo);
         await ingredients.insertOne(record, { session });
         if (key) await database.collection('capture_receipts').insertOne({ _id: key, fingerprint, record, createdAt: new Date() },{ session });
         return record;
@@ -121,12 +124,27 @@ function createApp(getIngredients = async () => (await getDatabase()).collection
         if (!batches.length) batches.push(batch); else batches[index] = batch;
         const totals = new Map();
         for (const stock of batches) { const key = JSON.stringify([stock.unit,stock.packageSize || null]); const total = (totals.get(key) || 0) + stock.quantity; if (!Number.isFinite(total)) throw fail(400,'The batch quantity is too large. Enter a smaller quantity.'); totals.set(key,total); }
-        return ingredients.findOneAndUpdate({ _id: current._id },{ $set: { name, batches, stockVersion: 1, ...(categoryId !== undefined ? { categoryId } : {}) } },{ session, returnDocument: 'after', upsert: false });
+        const photoFields=req.photo!==undefined?{photoVersion:await writePhoto(database,session,current._id,req.photo)}:{};
+        return ingredients.findOneAndUpdate({ _id: current._id },{ $set: { name, batches, stockVersion: 1, ...photoFields, ...(categoryId !== undefined ? { categoryId } : {}) } },{ session, returnDocument: 'after', upsert: false });
       });
       res.json((await populateInventory([updated]))[0]);
     } catch (error) {
       next(error);
     }
+  });
+
+  app.patch('/api/ingredients/:id/photo', async(req,res,next)=>{
+    try {
+      if(!Object.hasOwn(req.body||{},'photo'))throw fail(400,'Choose a photo or Remove photo.');
+      const photo=parsePhoto(req.body.photo),ingredients=await getIngredients();
+      const updated=await withTransaction(async(database,session)=>{
+        await database.collection('_workflow_locks').updateOne({_id:'inventory-matching'},{$inc:{revision:1}},{session,upsert:true});
+        const current=await ingredients.findOne({_id:req.ingredientId},{session});if(!current)throw fail(404,'Ingredient not found.');
+        const photoVersion=await writePhoto(database,session,current._id,photo);
+        return ingredients.findOneAndUpdate({_id:current._id},{$set:{photoVersion}},{session,returnDocument:'after'});
+      });
+      res.json((await populateInventory([updated]))[0]);
+    }catch(error){next(error);}
   });
 
   app.delete('/api/ingredients/:id/batches/:batchId', async(req,res,next) => {
@@ -150,7 +168,9 @@ function createApp(getIngredients = async () => (await getDatabase()).collection
       const ingredients = await getIngredients();
       const result = await withTransaction(async(database,session) => {
         await database.collection('_workflow_locks').updateOne({ _id: 'inventory-matching' },{ $inc: { revision: 1 } },{ session, upsert: true });
-        return ingredients.deleteOne({ _id: req.ingredientId },{ session });
+        const removed=await ingredients.deleteOne({ _id: req.ingredientId },{ session });
+        if(removed.deletedCount)await database.collection('item_photos').deleteOne({_id:req.ingredientId},{session});
+        return removed;
       });
       if (!result.deletedCount) return res.status(404).json({ error: 'Ingredient not found. Refresh the list to see the current inventory.' });
       res.status(204).end();
